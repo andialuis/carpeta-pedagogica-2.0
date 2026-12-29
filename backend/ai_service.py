@@ -62,7 +62,7 @@ def analyze_spreadsheet_structure(file_path: str):
     }}
     """
 
-    model_name = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
