@@ -663,7 +663,7 @@ async def generate_cbl_rubric(subject_name: str, req: RubricRequest):
             from google import genai
             from google.genai import types
             client = genai.Client(api_key=api_key)
-            gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+            gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
             resp = await anyio.to_thread.run_sync(
                 lambda: client.models.generate_content(
                     model=gemini_model,
@@ -813,8 +813,8 @@ async def call_gemini_with_fallback(prompt: str, config=None, preferred_model: O
         print(f"[Gemini Init Error]: {e}")
         return None, None
 
-    primary = preferred_model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    fallback_models = [primary, "gemini-3.5-flash-lite", "gemini-3.6-flash"]
+    primary = preferred_model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    fallback_models = [primary, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     models_to_try = []
     for m in fallback_models:
         if m and m not in models_to_try:
@@ -1502,7 +1502,7 @@ def get_gemini_status():
     env_file = os.path.join(os.path.dirname(__file__), ".env")
     load_dotenv(env_file, override=True)
     api_key = os.environ.get("GEMINI_API_KEY")
-    active_model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+    active_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     if api_key and api_key.strip():
         masked = f"{api_key[:4]}...{api_key[-4:]}" if len(api_key) > 8 else "***"
         return {
@@ -1747,7 +1747,7 @@ def get_system_stats():
 
     total_mb = round(total_size / (1024 * 1024), 2)
     gemini_key = os.environ.get("GEMINI_API_KEY", "")
-    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
     
     return {
         "version": "1.0.0 (Personal & Educational Edition)",
