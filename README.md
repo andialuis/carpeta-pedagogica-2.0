@@ -38,28 +38,30 @@
 ### 3. Ética y Privacidad Soberana (Local-First)
 * **Sin almacenamiento de contraseñas:** No requiere tokens OAuth institucionales ni contraseñas universitarias que comprometan la seguridad del campus.
 * **Anonimización Criptográfica:** Los datos de los estudiantes se procesan con hashes locales en la máquina del usuario antes de cualquier consulta a modelos de IA.
-* **Costo Cero ($0.00 USD):** Diseñado para operar bajo la cuota libre (*Free Tier*) de Google AI Studio (Gemini 3.5 Flash-Lite / 3.6 Flash), con salvaguarda determinista local ante congestión.
+* **Costo Cero ($0.00 USD):** Diseñado para operar bajo la cuota libre (*Free Tier*) de Google AI Studio (`gemini-2.5-flash` / `gemini-2.5-flash-lite`), con salvaguarda determinista local ante congestión.
 
 ---
 
-## 🚀 Requisitos e Instalación Rápida
+## 🚀 Requisitos e Instalación Rápida (Windows, macOS y Linux)
 
 ### Requisitos Previos:
-* [Python 3.10+](https://www.python.org/downloads/) (con pip)
-* [Node.js 18+](https://nodejs.org/) (con npm)
+* [Python 3.10+](https://www.python.org/downloads/) (con `pip` y `venv`)
+* [Node.js 18+](https://nodejs.org/) (con `npm`)
+
+### Configuración de IA (Opcional):
+1. Copia `backend/.env.example` como `backend/.env` (los instaladores lo hacen automáticamente si no existe).
+2. Agrega tu clave gratuita de Google AI Studio en `GEMINI_API_KEY` (`GEMINI_MODEL=gemini-2.5-flash`). Sin clave, la app sigue operando en modo determinista local.
 
 ### Puesta en Marcha en 2 Pasos (Windows):
-1. **Instalar dependencias (solo la primera vez):**
-   Haz doble clic en el archivo:
-   ```cmd
-   Instalar_Dependencias.bat
-   ```
-2. **Iniciar la aplicación:**
-   Haz doble clic en:
-   ```cmd
-   Iniciar_Carpeta.bat
-   ```
-   *Se levantará automáticamente el backend en `http://localhost:8000`, el frontend en `http://localhost:3001` y se abrirá tu navegador predeterminado.*
+1. **Instalar dependencias (solo la primera vez):** haz doble clic en `Instalar_Dependencias.bat`.
+2. **Iniciar la aplicación:** haz doble clic en `Iniciar_Carpeta.bat`.
+
+### Puesta en Marcha en 2 Pasos (macOS / Linux):
+```bash
+./instalar.sh
+./iniciar.sh
+```
+*En ambos casos, el backend levanta en `http://localhost:8000` y el frontend en `http://localhost:3001`.*
 
 ---
 

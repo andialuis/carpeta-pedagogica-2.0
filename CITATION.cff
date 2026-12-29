@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Si utilizas Carpeta Pedagógica 2.0 en docencia, formación o investigación educativa, cítala con los metadatos siguientes."
+type: software
+title: "Carpeta Pedagógica 2.0: Gestión Curricular y Analítica de Aprendizaje (CBL & DUA)"
+authors:
+  - family-names: "Andia Valverde"
+    given-names: "Luis Alfredo"
+    orcid: "https://orcid.org/0009-0000-7426-666X"
+version: "1.0.1"
+date-released: "2026-12-29"
+url: "https://github.com/andialuis/carpeta-pedagogica-2.0"
+repository-code: "https://github.com/andialuis/carpeta-pedagogica-2.0"
+license-url: "https://creativecommons.org/licenses/by-nc/4.0/legalcode.es"
+keywords:
+  - "dua"
+  - "cbl"
+  - "analitica-de-aprendizaje"
+  - "gestion-escolar"
+  - "ia-educativa"
+  - "fastapi"
+  - "nextjs"
