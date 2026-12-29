@@ -43,6 +43,32 @@ class TestCarpetaPedagogicaSmoke(unittest.TestCase):
             self.assertNotIn(ch, sanitize(f"Curso{ch}Test"))
         self.assertEqual(sanitize(""), "Asignatura_Sin_Nombre")
 
+    def test_requirements_include_all_runtime_deps(self):
+        with open(os.path.join(ROOT, "backend", "requirements.txt"), encoding="utf-8") as f:
+            req = f.read().lower()
+        for pkg in ("requests", "google-auth-oauthlib", "google-api-python-client"):
+            self.assertIn(pkg, req, f"Falta dependencia requerida en backend/requirements.txt: {pkg}")
+
+    def test_no_hardcoded_windows_user_paths_in_backend(self):
+        backend_dir = os.path.join(ROOT, "backend")
+        for fn in os.listdir(backend_dir):
+            if not fn.endswith(".py"):
+                continue
+            with open(os.path.join(backend_dir, fn), encoding="utf-8", errors="replace") as f:
+                txt = f.read()
+            self.assertNotIn("C:\\Users\\", txt, f"Ruta local Windows encontrada en backend/{fn}")
+
+    def test_shell_scripts_syntax_valid(self):
+        import subprocess
+        for script in ("instalar.sh", "iniciar.sh"):
+            path = os.path.join(ROOT, script)
+            self.assertTrue(os.path.exists(path), f"Falta {script}")
+            try:
+                proc = subprocess.run(["bash", "-n", path], capture_output=True, text=True)
+            except FileNotFoundError:
+                self.skipTest("bash no disponible")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
