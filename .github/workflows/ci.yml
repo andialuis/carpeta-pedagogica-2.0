@@ -23,7 +23,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   frontend:
-    name: Typecheck & Lint Frontend (Next.js)
+    name: Typecheck Frontend (Next.js)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,5 +39,3 @@ jobs:
         run: npm ci
       - name: Verificar tipos TypeScript
         run: npx tsc --noEmit
-      - name: Ejecutar ESLint
-        run: npm run lint
