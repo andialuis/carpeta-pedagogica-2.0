@@ -5,6 +5,7 @@ import {
   BookOpen, PlusCircle, FileText, Download, Play, RefreshCw, 
   ExternalLink, Layers, CheckCircle2, AlertCircle, Code, Eye
 } from 'lucide-react';
+import { sanitizeExternalUrl } from '@/lib/api';
 
 interface PlanningSubject {
   name: string;
@@ -213,10 +214,13 @@ export default function PlanificacionPage() {
     try {
       const res = await fetch(`/api/planning/subject/${encodeURIComponent(selectedSubject)}/process`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ draft_text: draftText })
       });
       const data = await res.json();
-      if (data.success) {
+      if (!res.ok) {
+        setFeedback({ type: 'error', message: data.detail || data.message || `Error HTTP ${res.status}` });
+      } else if (data.success) {
         setFeedback({
           type: 'success',
           message: `¡Documento final generado en la carpeta de salida! Se inyectaron ${data.tags_count} etiquetas.`
@@ -236,14 +240,14 @@ export default function PlanificacionPage() {
   const handleCopyPrompt = () => {
     if (!displayedModel?.prompt_template) return;
     const fullPrompt = displayedModel.prompt_template
-      .replace('{{MATERIA}}', selectedSubject)
-      .replace('{{CODIGO_MODULO}}', params.codigo_modulo)
-      .replace('{{DOCENTE}}', params.docente)
-      .replace('{{PERIODO_MODULO}}', params.periodo)
-      .replace('{{DURACION_HORAS}}', params.duracion_horas)
-      .replace('{{MODALIDAD}}', params.modalidad)
-      .replace('{{PROBLEMA_CONTEXTO}}', params.problema_contexto)
-      .replace('{{ESTUDIANTES_AC}}', params.estudiantes_ac);
+      .replaceAll('{{MATERIA}}', selectedSubject)
+      .replaceAll('{{CODIGO_MODULO}}', params.codigo_modulo)
+      .replaceAll('{{DOCENTE}}', params.docente)
+      .replaceAll('{{PERIODO_MODULO}}', params.periodo)
+      .replaceAll('{{DURACION_HORAS}}', params.duracion_horas)
+      .replaceAll('{{MODALIDAD}}', params.modalidad)
+      .replaceAll('{{PROBLEMA_CONTEXTO}}', params.problema_contexto)
+      .replaceAll('{{ESTUDIANTES_AC}}', params.estudiantes_ac);
 
     navigator.clipboard.writeText(fullPrompt);
     setCopiedPrompt(true);
@@ -479,7 +483,7 @@ export default function PlanificacionPage() {
 
             <div className="space-y-2 pt-1">
               <a
-                href={displayedModel?.drive_config?.input_folder || 'https://drive.google.com'}
+                href={sanitizeExternalUrl(displayedModel?.drive_config?.input_folder) || 'https://drive.google.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between p-2.5 rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] hover:bg-[#F2EDE5] transition text-slate-700 font-semibold"
@@ -491,7 +495,7 @@ export default function PlanificacionPage() {
               </a>
 
               <a
-                href={displayedModel?.drive_config?.output_folder || 'https://drive.google.com'}
+                href={sanitizeExternalUrl(displayedModel?.drive_config?.output_folder) || 'https://drive.google.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between p-2.5 rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] hover:bg-[#F2EDE5] transition text-slate-700 font-semibold"

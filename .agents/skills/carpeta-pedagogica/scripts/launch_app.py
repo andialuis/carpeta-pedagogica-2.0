@@ -19,7 +19,9 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-PROJECT_ROOT = r"C:\Users\RcRd.03\Desktop\Carpeta Pedagógica 2.0"
+from pathlib import Path
+
+PROJECT_ROOT = str(Path(__file__).resolve().parents[4])
 
 def is_service_running(url):
     try:
@@ -43,14 +45,24 @@ def main():
         print("    - Frontend: http://localhost:3001")
     else:
         print("[!] Uno o mas servicios no estan activos. Iniciando suite...")
-        bat_file = os.path.join(PROJECT_ROOT, "Iniciar_Carpeta.bat")
-        if os.path.exists(bat_file):
-            subprocess.Popen(["cmd.exe", "/c", bat_file], cwd=PROJECT_ROOT)
-            print("[*] Script Iniciar_Carpeta.bat ejecutado. Esperando arranque...")
-            time.sleep(6)
+        if sys.platform == "win32":
+            bat_file = os.path.join(PROJECT_ROOT, "Iniciar_Carpeta.bat")
+            if os.path.exists(bat_file):
+                subprocess.Popen(["cmd.exe", "/c", bat_file], cwd=PROJECT_ROOT)
+                print("[*] Script Iniciar_Carpeta.bat ejecutado. Esperando arranque...")
+                time.sleep(6)
+            else:
+                print(f"[ERROR] No se encontro {bat_file}")
+                sys.exit(1)
         else:
-            print(f"[ERROR] No se encontro {bat_file}")
-            sys.exit(1)
+            sh_file = os.path.join(PROJECT_ROOT, "iniciar.sh")
+            if os.path.exists(sh_file):
+                subprocess.Popen(["bash", sh_file], cwd=PROJECT_ROOT)
+                print("[*] Script iniciar.sh ejecutado. Esperando arranque...")
+                time.sleep(6)
+            else:
+                print(f"[ERROR] No se encontro {sh_file}. Inicia backend (uvicorn) y frontend (npm run dev) manualmente desde {PROJECT_ROOT}.")
+                sys.exit(1)
 
     # Verificar de nuevo
     retries = 5

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Cloud, CloudUpload, Download, ExternalLink, CheckCircle2, AlertCircle, X, Shield, FolderArchive } from 'lucide-react';
+import { sanitizeExternalUrl } from '@/lib/api';
 
 interface DriveBackupModalProps {
   isOpen: boolean;
@@ -214,9 +215,9 @@ export default function DriveBackupModal({ isOpen, onClose, subjectName }: Drive
 
             {/* Botones de acción */}
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              {result.drive_link && result.mode === 'api' && (
+              {result.drive_link && result.mode === 'api' && sanitizeExternalUrl(result.drive_link) && (
                 <a
-                  href={result.drive_link}
+                  href={sanitizeExternalUrl(result.drive_link) || undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-3 rounded-xl transition text-xs flex items-center justify-center gap-1.5 text-center shadow-xs"
@@ -225,9 +226,9 @@ export default function DriveBackupModal({ isOpen, onClose, subjectName }: Drive
                   Abrir en Google Drive ↗
                 </a>
               )}
-              {result.download_url && (
+              {result.download_url && sanitizeExternalUrl(result.download_url) && (
                 <a
-                  href={result.download_url}
+                  href={sanitizeExternalUrl(result.download_url) || undefined}
                   download
                   className="flex-1 bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold py-2.5 px-3 rounded-xl transition text-xs flex items-center justify-center gap-1.5 text-center shadow-xs"
                 >

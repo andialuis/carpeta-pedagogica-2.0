@@ -18,13 +18,17 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-BACKEND_URL = "http://127.0.0.1:8000"
+BACKEND_URL = os.environ.get("CARPETA_BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
 def run_stage(subject, stage_id):
-    url = f"{BACKEND_URL}/api/stages/run/{urllib.parse.quote(subject)}/{stage_id}"
-    req = urllib.request.Request(url, method="POST")
+    url = f"{BACKEND_URL}/api/agents/run/{urllib.parse.quote(stage_id)}?subject_name={urllib.parse.quote(subject)}"
+    headers = {}
+    api_token = (os.environ.get("CARPETA_API_TOKEN") or "").strip()
+    if api_token:
+        headers["Authorization"] = f"Bearer {api_token}"
+    req = urllib.request.Request(url, method="POST", headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=300) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             return True, data
     except Exception as e:

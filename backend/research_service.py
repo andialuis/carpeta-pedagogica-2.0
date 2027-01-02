@@ -84,7 +84,7 @@ def get_subjects_index() -> dict:
         record = {
             "name": name, "code": code, "asignatura": asignatura,
             "group": group, "year": year or 2026, "period": period or "1",
-            "has_insights": os.path.exists(os.path.join(rev_path, "insights.json")),
+            "has_insights": os.path.exists(os.path.join(rev_path, "bases_de_datos", "insights.json")),
             "has_base_limpia": os.path.exists(os.path.join(rev_path, "bases_de_datos", "BASE_LIMPIA_ANONIMIZADA.xlsx")),
         }
         all_subjects.append(record)
@@ -496,9 +496,11 @@ def export_comparison_docx(comparison_data: dict, hypothesis: dict, narrative: s
         tbl = doc.add_table(rows=1+len(subjects), cols=len(hdrs)); tbl.style = "Table Grid"
         for i,h in enumerate(hdrs):
             cell = tbl.rows[0].cells[i]; cell.text = h
-            cell.paragraphs[0].runs[0].font.bold = True
-            cell.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF,0xFF,0xFF)
-            cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_hdr = cell.paragraphs[0]
+            r_hdr = p_hdr.runs[0] if p_hdr.runs else p_hdr.add_run("")
+            r_hdr.font.bold = True
+            r_hdr.font.color.rgb = RGBColor(0xFF,0xFF,0xFF)
+            p_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
             from docx.oxml.ns import qn; from docx.oxml import OxmlElement
             tc = cell._tc; tcPr = tc.get_or_add_tcPr()
             shd = OxmlElement("w:shd")

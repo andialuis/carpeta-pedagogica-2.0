@@ -62,10 +62,11 @@ CATALOGO_INSTRUMENTOS = [
     }
 ]
 
-def get_subject_dirs(subject_name: str) -> Dict[str, str]:
+def get_subject_dirs(subject_name: str, create: bool = False) -> Dict[str, str]:
     clean_subj = re.sub(r'[<>:"/\\|?*]', '', subject_name).strip()
     if clean_subj.endswith("-REV"):
         clean_subj = clean_subj[:-4].strip()
+    clean_subj = re.sub(r'\.\.+', '', clean_subj).strip(" .") or "SIN_NOMBRE"
     rev_dir = os.path.join(BASE_UPLOADS, f"{clean_subj}-REV")
     if not os.path.exists(rev_dir) and os.path.exists(BASE_UPLOADS):
         clean_lower = clean_subj.lower()
@@ -79,7 +80,8 @@ def get_subject_dirs(subject_name: str) -> Dict[str, str]:
                     break
     raw_dir = os.path.join(BASE_UPLOADS, clean_subj)
     db_dir = os.path.join(rev_dir, "bases_de_datos")
-    os.makedirs(db_dir, exist_ok=True)
+    if create:
+        os.makedirs(db_dir, exist_ok=True)
     return {
         "clean_subj": clean_subj,
         "raw_dir": raw_dir,
@@ -264,7 +266,7 @@ def get_evaluation_plan(subject_name: str) -> Dict[str, Any]:
 
 def save_evaluation_plan(subject_name: str, plan_data: Dict[str, Any]) -> Dict[str, Any]:
     """Guarda el Plan de Evaluación completo de la materia."""
-    dirs = get_subject_dirs(subject_name)
+    dirs = get_subject_dirs(subject_name, create=True)
     clean_subj = re.sub(r'[<>:"/\\|?*]', '', subject_name).strip()
     if clean_subj.endswith("-REV"):
         clean_subj = clean_subj[:-4].strip()
@@ -516,15 +518,20 @@ def generate_dua_matrix_docx(subject_name: str) -> str:
         ("Marco Normativo y Científico:", "Diseño Universal para el Aprendizaje (CAST 2024), Efecto John Hattie (d = 1.16) y Ley de Protección de Datos Personales"),
         ("Fecha de Emisión y Vigencia:", datetime.date.today().strftime("%d/%m/%Y"))
     ]
+    def _first_run(para):
+        return para.runs[0] if para.runs else para.add_run("")
+
     for idx, (label, val) in enumerate(meta_rows):
         c1, c2 = tbl_meta.rows[idx].cells
         c1.text = label
-        c1.paragraphs[0].runs[0].font.bold = True
-        c1.paragraphs[0].runs[0].font.size = Pt(8.5)
-        c1.paragraphs[0].runs[0].font.name = "Arial"
+        r1 = _first_run(c1.paragraphs[0])
+        r1.font.bold = True
+        r1.font.size = Pt(8.5)
+        r1.font.name = "Arial"
         c2.text = str(val)
-        c2.paragraphs[0].runs[0].font.size = Pt(8.5)
-        c2.paragraphs[0].runs[0].font.name = "Arial"
+        r2 = _first_run(c2.paragraphs[0])
+        r2.font.size = Pt(8.5)
+        r2.font.name = "Arial"
 
     doc.add_paragraph()
 
@@ -542,7 +549,7 @@ def generate_dua_matrix_docx(subject_name: str) -> str:
 
     # Tabla de Adaptaciones
     h_tbl = doc.add_heading("2. Matriz Nominal de Adaptaciones y Ajustes Razonables", level=1)
-    h_tbl.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h_tbl).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     table = doc.add_table(rows=1, cols=6)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -561,10 +568,11 @@ def generate_dua_matrix_docx(subject_name: str) -> str:
         hdr_cells[i].text = h
         p = hdr_cells[i].paragraphs[0]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.runs[0].font.name = "Arial"
-        p.runs[0].font.size = Pt(8.5)
-        p.runs[0].font.bold = True
-        p.runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        rp = _first_run(p)
+        rp.font.name = "Arial"
+        rp.font.size = Pt(8.5)
+        rp.font.bold = True
+        rp.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         shading = parse_xml(r'<w:shd {} w:fill="1A3A5C"/>'.format(nsdecls('w')))
         hdr_cells[i]._tc.get_or_add_tcPr().append(shading)
 
@@ -573,7 +581,7 @@ def generate_dua_matrix_docx(subject_name: str) -> str:
         
         # 1. Iniciales
         row_cells[0].text = f"{st['iniciales']}\n({st['id']})"
-        row_cells[0].paragraphs[0].runs[0].font.bold = True
+        _first_run(row_cells[0].paragraphs[0]).font.bold = True
         
         # 2. Diagnóstico / Alerta
         diag = "Desempeño regular"
@@ -619,13 +627,15 @@ def generate_dua_matrix_docx(subject_name: str) -> str:
     
     c_f1.text = "_______________________________\nDOCENTE TITULAR RESPONSABLE\nDiseño Curricular y Evaluación Auténtica"
     c_f1.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    c_f1.paragraphs[0].runs[0].font.size = Pt(8.5)
-    c_f1.paragraphs[0].runs[0].font.name = "Arial"
+    rf1 = _first_run(c_f1.paragraphs[0])
+    rf1.font.size = Pt(8.5)
+    rf1.font.name = "Arial"
 
     c_f2.text = "_______________________________\nCOORDINACIÓN DE TUTORÍA / BIENESTAR\nValidación de Ajustes Razonables e Inclusión"
     c_f2.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    c_f2.paragraphs[0].runs[0].font.size = Pt(8.5)
-    c_f2.paragraphs[0].runs[0].font.name = "Arial"
+    rf2 = _first_run(c_f2.paragraphs[0])
+    rf2.font.size = Pt(8.5)
+    rf2.font.name = "Arial"
 
     # Carpeta de salida
     docs_dir = os.path.join(BASE_UPLOADS, f"{clean_subj}-REV", "documentos")

@@ -87,6 +87,7 @@ export default function AgentsDashboard() {
     (async () => {
       try {
         const res = await fetch('/api/agents/list', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!cancelled) {
           setModules(data.modules && data.modules.length > 0 ? data.modules : FALLBACK_MODULES);
@@ -99,11 +100,17 @@ export default function AgentsDashboard() {
     (async () => {
       try {
         const res = await fetch('/api/documents/pending', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!cancelled) {
-          setSubjects(data.subjects || []);
-          if (data.subjects && data.subjects.length > 0) {
-            setSelectedSubject(data.subjects[0].name);
+          const list: SubjectEntry[] = data.subjects || [];
+          setSubjects(list);
+          const urlSubj = new URLSearchParams(window.location.search).get('subject');
+          const matched = urlSubj ? list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj)) : undefined;
+          if (matched) {
+            setSelectedSubject(matched.name);
+          } else if (list.length > 0) {
+            setSelectedSubject(list[0].name);
           }
         }
       } catch {
@@ -121,6 +128,7 @@ export default function AgentsDashboard() {
     (async () => {
       try {
         const res = await fetch(`/api/agents/history/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        if (!res.ok) return;
         const data = await res.json();
         if (!cancelled) setHistory(data.history || []);
       } catch {
@@ -137,6 +145,7 @@ export default function AgentsDashboard() {
     if (!selectedSubject) return alert("Selecciona una asignatura primero");
     setPendingModuleId(moduleId);
     setAuditLoading(true);
+    setAuditData(null);
     setShowAuditModal(true);
 
     try {
@@ -144,6 +153,7 @@ export default function AgentsDashboard() {
         method: 'POST',
         cache: 'no-store' 
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setAuditData(data);
     } catch (e) {

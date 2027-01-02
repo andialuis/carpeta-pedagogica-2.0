@@ -1,71 +1,87 @@
+import json
 import os
-import pickle
 import zipfile
 import re
 from datetime import datetime
-from google_auth_oauthlib.flow import InstalledAppFlow
+from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from path_safety import safe_segment, safe_resolve_under
 
 # Scopes necesarios para subir y convertir archivos en Drive
 SCOPES = ['https://www.googleapis.com/auth/drive.file']
+
+
+def _escape_drive_query(value: str) -> str:
+    return str(value or "").replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _load_credentials(token_path: str):
+    if not os.path.exists(token_path):
+        return None
+    with open(token_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return Credentials.from_authorized_user_info(data, SCOPES)
+
 
 def get_drive_service():
     """Autentica y devuelve el servicio de Google Drive."""
     creds = None
     base_dir = os.path.dirname(__file__)
-    token_path = os.path.join(base_dir, 'token.pickle')
-    creds_path = os.path.join(base_dir, 'credentials.json')
+    token_path = os.path.join(base_dir, 'token.json')
 
-    # Intentar cargar token existente
     if os.path.exists(token_path):
-        with open(token_path, 'rb') as token:
-            creds = pickle.load(token)
-            
-    # Si no hay credenciales válidas, intentar refrescar
+        creds = _load_credentials(token_path)
+
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
+            with open(token_path, "w", encoding="utf-8") as f:
+                f.write(creds.to_json())
         else:
-            raise Exception("No se encontró token.pickle. Por favor autentícate ejecutando auth.py primero.")
+            raise Exception("No se encontró token.json válido. Por favor autentícate ejecutando auth.py primero.")
 
     return build('drive', 'v3', credentials=creds)
 
+
 def get_or_create_drive_folder(service, folder_name: str, parent_id: str = None) -> str:
     """Busca o crea una carpeta en Google Drive."""
-    query = f"mimeType='application/vnd.google-apps.folder' and name='{folder_name}' and trashed=false"
+    safe_name = _escape_drive_query(folder_name)
+    query = f"mimeType='application/vnd.google-apps.folder' and name='{safe_name}' and trashed=false"
     if parent_id:
-        query += f" and '{parent_id}' in parents"
-    
+        safe_parent = _escape_drive_query(parent_id)
+        query += f" and '{safe_parent}' in parents"
+
     results = service.files().list(q=query, spaces='drive', fields='files(id, name)').execute()
     files = results.get('files', [])
     if files:
         return files[0]['id']
-    
+
     metadata = {
         'name': folder_name,
         'mimeType': 'application/vnd.google-apps.folder'
     }
     if parent_id:
         metadata['parents'] = [parent_id]
-        
+
     folder = service.files().create(body=metadata, fields='id').execute()
     return folder.get('id')
+
 
 def upload_to_drive(file_path: str, convert_to_google_format: bool = True, parent_folder_id: str = None):
     """Sube un archivo a Drive y opcionalmente lo convierte a formato de Google."""
     service = get_drive_service()
-    
+
     file_name = os.path.basename(file_path)
     mime_type = None
-    
+
     if convert_to_google_format:
         if file_path.endswith('.xlsx'):
             mime_type = 'application/vnd.google-apps.spreadsheet'
         elif file_path.endswith('.docx'):
             mime_type = 'application/vnd.google-apps.document'
-            
+
     file_metadata = {'name': file_name}
     if mime_type:
         file_metadata['mimeType'] = mime_type
@@ -73,40 +89,42 @@ def upload_to_drive(file_path: str, convert_to_google_format: bool = True, paren
         file_metadata['parents'] = [parent_folder_id]
 
     media = MediaFileUpload(file_path, resumable=True)
-    
+
     file = service.files().create(
         body=file_metadata,
         media_body=media,
         fields='id, webViewLink, webContentLink'
     ).execute()
-    
+
     return {
         'id': file.get('id'),
         'webViewLink': file.get('webViewLink'),
         'webContentLink': file.get('webContentLink')
     }
 
+
 def get_drive_status():
     """Retorna el estado de configuración de la API de Google Drive."""
     base_dir = os.path.dirname(__file__)
-    token_path = os.path.join(base_dir, 'token.pickle')
+    token_path = os.path.join(base_dir, 'token.json')
     creds_path = os.path.join(base_dir, 'credentials.json')
     has_token = os.path.exists(token_path)
     has_creds = os.path.exists(creds_path)
     authenticated = False
-    
+
     if has_token:
         try:
-            with open(token_path, 'rb') as token:
-                creds = pickle.load(token)
-                if creds and creds.valid:
-                    authenticated = True
-                elif creds and creds.expired and creds.refresh_token:
-                    creds.refresh(Request())
-                    authenticated = True
+            creds = _load_credentials(token_path)
+            if creds and creds.valid:
+                authenticated = True
+            elif creds and creds.expired and creds.refresh_token:
+                creds.refresh(Request())
+                with open(token_path, "w", encoding="utf-8") as f:
+                    f.write(creds.to_json())
+                authenticated = True
         except Exception:
             authenticated = False
-            
+
     return {
         "configured": authenticated,
         "has_credentials_file": has_creds,
@@ -114,6 +132,7 @@ def get_drive_status():
         "mode": "api" if authenticated else "assisted",
         "message": "API de Google Drive autenticada y conectada." if authenticated else "Modo Asistido / Soberano: Generación de paquete ZIP descargable listo para arrastrar a Google Drive."
     }
+
 
 def backup_subject_to_drive(subject_name: str) -> dict:
     """
@@ -123,15 +142,15 @@ def backup_subject_to_drive(subject_name: str) -> dict:
     backend_dir = os.path.dirname(__file__)
     root_dir = os.path.dirname(backend_dir)
     uploads_dir = os.path.join(root_dir, "uploads")
-    
-    clean_subj = subject_name.replace("/", " ").replace("\\", " ").strip()
+
+    clean_subj = safe_segment(subject_name)
     if clean_subj.endswith("-REV"):
         base_name = clean_subj[:-4].strip()
     else:
         base_name = clean_subj
-        
-    raw_dir = os.path.join(uploads_dir, base_name)
-    rev_dir = os.path.join(uploads_dir, f"{base_name}-REV")
+
+    raw_dir = safe_resolve_under(uploads_dir, base_name)
+    rev_dir = safe_resolve_under(uploads_dir, f"{base_name}-REV")
     
     # Crear carpeta temporal de respaldos si no existe
     backups_dir = os.path.join(uploads_dir, "_backups")

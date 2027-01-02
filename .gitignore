@@ -50,6 +50,7 @@ backend/token.json
 client_secret*.json
 *.pem
 *.key
+*.pickle
 
 # Bases de datos SQLite locales
 *.sqlite3

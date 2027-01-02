@@ -145,21 +145,26 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
         ("Modalidad Didáctica:", planning_tags.get("MODALIDAD", "Semipresencial / Aula Invertida con Andamiaje IA")),
         ("Fecha de Consolidación y Registro:", datetime.date.today().strftime("%d de %B de %Y"))
     ]
+    def _first_run(para):
+        return para.runs[0] if para.runs else para.add_run("")
+
     for idx, (label, val) in enumerate(meta_rows):
         c1, c2 = tbl_meta.rows[idx].cells
         c1.text = label
-        c1.paragraphs[0].runs[0].font.bold = True
-        c1.paragraphs[0].runs[0].font.size = Pt(9)
-        c1.paragraphs[0].runs[0].font.name = "Arial"
+        r1 = _first_run(c1.paragraphs[0])
+        r1.font.bold = True
+        r1.font.size = Pt(9)
+        r1.font.name = "Arial"
         c2.text = str(val)
-        c2.paragraphs[0].runs[0].font.size = Pt(9)
-        c2.paragraphs[0].runs[0].font.name = "Arial"
+        r2 = _first_run(c2.paragraphs[0])
+        r2.font.size = Pt(9)
+        r2.font.name = "Arial"
 
     doc.add_page_break()
 
     # SECCIÓN I: CARACTERIZACIÓN CURRICULAR, FUNDAMENTACIÓN Y ÉTICA IA
     h1 = doc.add_heading("I. Caracterización Curricular, Fundamentación y Marco Ético", level=1)
-    h1.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h1).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     # I.A Problema del contexto
     p_prob = doc.add_paragraph()
@@ -197,7 +202,7 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
 
     # SECCIÓN II: DIAGNÓSTICO DE ANALÍTICA DEL APRENDIZAJE
     h2 = doc.add_heading("II. Diagnóstico Analítico y Prescripción Pedagógica (Rigor Estadístico)", level=1)
-    h2.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h2).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     if insights:
         p_diag = doc.add_paragraph()
@@ -215,7 +220,7 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
 
     # SECCIÓN III: PLANIFICACIÓN MODULAR POR FASES
     h3 = doc.add_heading("III. Planificación Curricular Modular (4 Fases de Hitos y Desempeños)", level=1)
-    h3.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h3).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     fases_data = [
         ("Fase 1: Planteamiento y Problematización", "FASE_1_SABER", "FASE_1_HACER", "FASE_1_SUDOR_INTELECTUAL", "FASE_1_CRITERIO_EVAL"),
@@ -238,7 +243,7 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
 
     # SECCIÓN IV: PLAN DE EVALUACIÓN Y PONDERACIONES
     h4 = doc.add_heading("IV. Plan de Evaluación de los Aprendizajes (Alineamiento Constructivo 100%)", level=1)
-    h4.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h4).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     etapas = plan_eval.get("plan_base", {}).get("etapas", [])
     tbl_eval = doc.add_table(rows=1, cols=4)
@@ -248,9 +253,10 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
     for i, h in enumerate(hdrs_eval):
         c = tbl_eval.rows[0].cells[i]
         c.text = h
-        c.paragraphs[0].runs[0].font.bold = True
-        c.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
-        c.paragraphs[0].runs[0].font.size = Pt(9)
+        rh = _first_run(c.paragraphs[0])
+        rh.font.bold = True
+        rh.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        rh.font.size = Pt(9)
         shd = parse_xml(r'<w:shd {} w:fill="1A3A5C"/>'.format(nsdecls('w')))
         c._tc.get_or_add_tcPr().append(shd)
 
@@ -271,12 +277,13 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
 
     # SECCIÓN V: MATRIZ DE ADAPTACIONES DUA POR ESTUDIANTE
     h5 = doc.add_heading("V. Matriz Institucional DUA (Inclusión & Accesibilidad CAST 2024)", level=1)
-    h5.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h5).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     p_dua_intro = doc.add_paragraph()
     p_dua_intro.add_run("Protocolo de Confidencialidad y Custodia Soberana: Conforme a la legislación de protección de datos personales, los estudiantes se identifican mediante código institucional e iniciales unívocas.\nMarco Operativo: Pautas de Diseño Universal para el Aprendizaje (CAST 2024) y Efecto John Hattie (d = 1.16).")
-    p_dua_intro.runs[0].font.size = Pt(8)
-    p_dua_intro.runs[0].italic = True
+    r_dua = _first_run(p_dua_intro)
+    r_dua.font.size = Pt(8)
+    r_dua.italic = True
 
     tbl_dua = doc.add_table(rows=1, cols=5)
     tbl_dua.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -284,16 +291,17 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
     for i, h in enumerate(hdrs_dua):
         c = tbl_dua.rows[0].cells[i]
         c.text = h
-        c.paragraphs[0].runs[0].font.bold = True
-        c.paragraphs[0].runs[0].font.size = Pt(8.5)
-        c.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+        rhd = _first_run(c.paragraphs[0])
+        rhd.font.bold = True
+        rhd.font.size = Pt(8.5)
+        rhd.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         shd = parse_xml(r'<w:shd {} w:fill="1A3A5C"/>'.format(nsdecls('w')))
         c._tc.get_or_add_tcPr().append(shd)
 
     for st in students_dua:
         row = tbl_dua.add_row().cells
         row[0].text = f"{st['iniciales']}\n({st['id']})"
-        row[0].paragraphs[0].runs[0].font.bold = True
+        _first_run(row[0].paragraphs[0]).font.bold = True
         
         diag = "Regular"
         if st.get("alerta_outsourcing"):
@@ -316,7 +324,7 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
 
     # SECCIÓN VI: CATÁLOGO DE INSTRUMENTOS UTILIZADOS
     h6 = doc.add_heading("VI. Catálogo de Instrumentos Oficiales de Evaluación", level=1)
-    h6.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h6).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     from evaluation_service import CATALOGO_INSTRUMENTOS
     for inst in CATALOGO_INSTRUMENTOS:
@@ -329,7 +337,7 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
     doc.add_paragraph()
     doc.add_paragraph()
     h7 = doc.add_heading("VII. Aprobación y Aseguramiento de Calidad Académica (Firmas Tripartitas)", level=1)
-    h7.runs[0].font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
+    _first_run(h7).font.color.rgb = RGBColor(0x1A, 0x3A, 0x5C)
 
     tbl_firmas = doc.add_table(rows=1, cols=3)
     tbl_firmas.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -337,18 +345,21 @@ def build_consolidated_carpeta_docx(subject_name: str) -> str:
     
     c_f1.text = "_______________________________\nELABORADO POR:\nDocente Titular Responsable\nCustodia de Aula y Evidencias"
     c_f1.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    c_f1.paragraphs[0].runs[0].font.size = Pt(8.5)
-    c_f1.paragraphs[0].runs[0].font.name = "Arial"
+    rf1 = _first_run(c_f1.paragraphs[0])
+    rf1.font.size = Pt(8.5)
+    rf1.font.name = "Arial"
 
     c_f2.text = "_______________________________\nREVISADO POR:\nCoordinación de Carrera\nComisión Curricular y Calidad"
     c_f2.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    c_f2.paragraphs[0].runs[0].font.size = Pt(8.5)
-    c_f2.paragraphs[0].runs[0].font.name = "Arial"
+    rf2 = _first_run(c_f2.paragraphs[0])
+    rf2.font.size = Pt(8.5)
+    rf2.font.name = "Arial"
 
     c_f3.text = "_______________________________\nAPROBADO POR:\nDirección Académica / Decanato\nAcreditación y Registro Oficial"
     c_f3.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    c_f3.paragraphs[0].runs[0].font.size = Pt(8.5)
-    c_f3.paragraphs[0].runs[0].font.name = "Arial"
+    rf3 = _first_run(c_f3.paragraphs[0])
+    rf3.font.size = Pt(8.5)
+    rf3.font.name = "Arial"
 
     out_dossier_path = os.path.join(docs_dir, f"CARPETA_PEDAGOGICA_CONSOLIDADA_{clean_subj.replace(' ', '_')}.docx")
     doc.save(out_dossier_path)

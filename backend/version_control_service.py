@@ -28,15 +28,17 @@ def calculate_sha256(file_path: str) -> str:
     except Exception:
         return "ERROR_CALCULO_HASH"
 
-def get_version_control_path(subject_name: str) -> str:
+def get_version_control_path(subject_name: str, create: bool = False) -> str:
     """Devuelve la ruta absoluta del archivo de control de versiones de la materia."""
     clean_subj = re.sub(r'[<>:"/\\|?*]', '', subject_name).strip()
     if clean_subj.endswith("-REV"):
         clean_subj = clean_subj[:-4].strip()
+    clean_subj = re.sub(r'\.\.+', '', clean_subj).strip(" .") or "SIN_NOMBRE"
         
     rev_dir = os.path.join(BASE_UPLOADS, f"{clean_subj}-REV")
     db_dir = os.path.join(rev_dir, "bases_de_datos")
-    os.makedirs(db_dir, exist_ok=True)
+    if create:
+        os.makedirs(db_dir, exist_ok=True)
     return os.path.join(db_dir, "CONTROL_VERSIONES_DOCUMENTAL.xlsx")
 
 def init_version_control_workbook(subject_name: str) -> str:
