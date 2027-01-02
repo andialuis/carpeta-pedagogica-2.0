@@ -85,6 +85,7 @@ export default function InvestigacionPage() {
     setIsSetupLoading(true);
     try {
       const res = await fetch('/api/research/setup-hypothesis', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ research_line_id: researchLineId, selected_subjects: selectedSubjects, custom_question: customQuestion }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setHypothesis(data.hypothesis); setHypothesisMotor(data.motor); setActiveStep(2);
     } catch (e) { console.error('Error setup hipotesis', e); }
@@ -97,6 +98,7 @@ export default function InvestigacionPage() {
     try {
       const focusMetrics = hypothesis?.metricas_recomendadas?.length ? hypothesis.metricas_recomendadas : activeLine?.metricas || null;
       const res = await fetch('/api/research/compare', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subject_names: selectedSubjects.map(s=>s.name), focus_metrics: focusMetrics }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: ComparisonResult = await res.json();
       setComparison(data); setActiveStep(3);
     } catch (e) { console.error('Error comparacion', e); }
@@ -108,6 +110,7 @@ export default function InvestigacionPage() {
     setIsNarrativeLoading(true);
     try {
       const res = await fetch('/api/research/narrative', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subject_names: selectedSubjects.map(s=>s.name), hypothesis, focus_metrics: comparison.active_metrics, teacher_name: 'Docente Investigador' }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setNarrative(data.narrative); setNarrativeMotor(data.motor); setActiveStep(4);
     } catch (e) { console.error('Error narrativo', e); }
@@ -119,6 +122,7 @@ export default function InvestigacionPage() {
     setIsExporting(format);
     try {
       const res = await fetch(`/api/research/export/${format}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subject_names: selectedSubjects.map(s=>s.name), hypothesis, narrative, focus_metrics: comparison.active_metrics, teacher_name: 'Docente Investigador' }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a'); a.href = url;
@@ -133,10 +137,9 @@ export default function InvestigacionPage() {
     return comparison.active_metrics.filter(k => k !== 'n_riesgo_abandono').map(key => {
       const point: Record<string, string | number> = { metric: METRIC_LABELS[key] || key };
       comparison.subjects.forEach(s => {
-        const label = s.asignatura || s.display_name;
         const gs = comparison.global_stats[key];
         const val = s[key as keyof SubjectMetrics] as number|null;
-        if (val !== null && gs && gs.max) point[label] = Math.max(0, Math.round((val / gs.max) * 100));
+        if (val !== null && gs && gs.max) point[s.name] = Math.max(0, Math.round((val / gs.max) * 100));
       });
       return point;
     });
@@ -355,7 +358,7 @@ export default function InvestigacionPage() {
                 <ResponsiveContainer width="100%" height={260}>
                   <RadarChart data={radarData}>
                     <PolarGrid stroke="#E2DDD5" /><PolarAngleAxis dataKey="metric" tick={{fontSize:9,fill:'#64748b'}} /><PolarRadiusAxis angle={30} domain={[0,100]} tick={{fontSize:8}} />
-                    {comparison.subjects.map((s,i) => { const label=s.asignatura||s.display_name; return <Radar key={s.name} name={label} dataKey={label} stroke={COLORS[i]} fill={COLORS[i]} fillOpacity={0.15} strokeWidth={2} />; })}
+                    {comparison.subjects.map((s,i) => { const label = `${s.asignatura||s.display_name}${s.group ? ` (${s.group})` : ''}`; return <Radar key={s.name} name={label} dataKey={s.name} stroke={COLORS[i % COLORS.length]} fill={COLORS[i % COLORS.length]} fillOpacity={0.15} strokeWidth={2} />; })}
                     <Legend iconSize={8} iconType="line" wrapperStyle={{fontSize:'10px'}} /><Tooltip formatter={(v) => `${v ?? 0}%`} />
                   </RadarChart>
                 </ResponsiveContainer>

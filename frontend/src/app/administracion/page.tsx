@@ -180,7 +180,7 @@ export default function AdministracionPage() {
             <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#E8E3DA]">
               <span className="font-bold text-slate-700 block mb-1">Modelo Seleccionado:</span>
               <span className="font-mono text-xs font-bold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-[#DDD7CD] inline-block">
-                {stats?.gemini_modelo || 'gemini-3.5-flash-lite'}
+                {stats?.gemini_modelo || 'gemini-2.5-flash-lite'}
               </span>
               <p className="text-[10px] text-slate-500 mt-2">
                 Modelo flash optimizado para structured output y baja latencia.

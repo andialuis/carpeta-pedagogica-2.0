@@ -69,7 +69,7 @@ def run():
 
     for fname in csv_files:
         try:
-            df = pd.read_csv(os.path.join(raw_dir, fname), encoding='utf-8', errors='replace')
+            df = pd.read_csv(os.path.join(raw_dir, fname), encoding='utf-8', encoding_errors='replace')
             if len(df) > 200:
                 sc = detect_student_col(df)
                 num_cols = df.select_dtypes(include='number').columns.tolist()
@@ -156,7 +156,17 @@ def run():
     ws.freeze_panes = "B2"
     wb.save(output_path)
 
-    manifest = {
+    manifest_path = os.path.join(rev_dir, "manifiesto.json")
+    manifest = {}
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as f:
+                existing_manifest = json.load(f)
+            if isinstance(existing_manifest, dict):
+                manifest.update(existing_manifest)
+        except Exception:
+            pass
+    manifest.update({
         "subject": subject_name,
         "generated_at": datetime.now().isoformat(),
         "etapa": "1 - Preparar Datos",
@@ -165,8 +175,8 @@ def run():
         "dimensions": dimensions,
         "source_files": excel_files + csv_files,
         "warnings": warnings
-    }
-    with open(os.path.join(rev_dir, "manifiesto.json"), "w", encoding="utf-8") as f:
+    })
+    with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
 
     # Inicializar y registrar en el Control de Versiones Documental (ISO 21001)

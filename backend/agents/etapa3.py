@@ -46,10 +46,9 @@ def run():
     root_dir = os.path.dirname(backend_dir)
     target_dir = os.path.join(root_dir, "uploads", f"{subject_name}-REV", "bases_de_datos")
     
-    input_file = os.path.join(target_dir, "BASE_LIMPIA_ANONIMIZADA.xlsx")
-    if not os.path.exists(input_file):
-        # Intentar BASE_INTEGRADA si la anonimizada aún no se corrió
-        input_file = os.path.join(target_dir, "BASE_INTEGRADA.xlsx")
+    anon_file = os.path.join(target_dir, "BASE_LIMPIA_ANONIMIZADA.xlsx")
+    is_anonymized = os.path.exists(anon_file)
+    input_file = anon_file if is_anonymized else os.path.join(target_dir, "BASE_INTEGRADA.xlsx")
     
     json_output = os.path.join(target_dir, "insights.json")
     docx_output = os.path.join(target_dir, "INFORME_COMPLETO_E3.docx")
@@ -100,18 +99,233 @@ def run():
     # Extraer estadísticas descriptivas
     desc_stats = df.describe()
 
-    # Verificar API Key de Gemini
+    import math
+
+    def _finite_float(val, default=0.0):
+        try:
+            f = float(val)
+            return f if math.isfinite(f) else default
+        except Exception:
+            return default
+
+    # Motor Analítico Determinista (siempre se ejecuta primero para garantizar rigor numérico y no-NaN)
+    print("Ejecutando motor estadístico determinista con Enfoque Humano...")
+    estudiantes_list = []
+    scores = []
+    outsourcing_count = 0
+    risk_count = 0
+    hidden_count = 0
+
+    for i, row in df.iterrows():
+        est_id = str(row[id_col])
+        nombre_real = llave.get(est_id, est_id)
+        
+        try:
+            val = float(row[perf_col]) if perf_col in row and pd.notnull(row[perf_col]) else 70.0
+            if not math.isfinite(val):
+                val = 70.0
+        except Exception:
+            val = 70.0
+        scores.append(val)
+        
+        # Obtener iteraciones si existen
+        iters = 0
+        if iter_col and iter_col in row and pd.notnull(row[iter_col]):
+            try:
+                iters = int(float(row[iter_col]))
+            except Exception:
+                iters = 0
+
+        # Detección de Outsourcing Cognitivo
+        is_outsourcing = (val >= 90 and iters <= 5 and iter_col is not None)
+        is_risk = (val < 51)
+        is_hidden = (55 <= val <= 75 and iters >= 20)
+
+        if is_outsourcing:
+            outsourcing_count += 1
+            nivel_cbl = "Avanzado (no verificado)"
+            riesgo_ab = "Bajo (aparente)"
+            aut = 2
+            comp = 2
+            rel = 3
+            zdp = "Zona de Confort Digital: Riesgo de outsourcing cognitivo."
+            estrat = "Triangulación Socrática obligatoria. Re-evaluación oral del proceso."
+        elif is_risk:
+            risk_count += 1
+            nivel_cbl = "Inicial / En Riesgo"
+            riesgo_ab = "Alto"
+            aut = 3
+            comp = 3
+            rel = 4
+            zdp = "Prerrequisitos pendientes: Requiere andamiaje intensivo."
+            estrat = "Entrevista motivacional y articulación de apoyo socioeducativo."
+        elif is_hidden:
+            hidden_count += 1
+            nivel_cbl = "Competente"
+            riesgo_ab = "Bajo"
+            aut = 7
+            comp = 6
+            rel = 8
+            zdp = "ZDP activa: Potencial real supera las calificaciones cuantitativas."
+            estrat = "Andamiaje en expresión académica y rúbricas alternativas (DUA)."
+        elif val >= 80:
+            nivel_cbl = "Avanzado"
+            riesgo_ab = "Bajo"
+            aut = 9
+            comp = 9
+            rel = 8
+            zdp = "Maestría: Listo para proyectos de investigación autónomos."
+            estrat = "Asignar rol de mentor de pares y desafíos avanzados."
+        else:
+            nivel_cbl = "Competente"
+            riesgo_ab = "Bajo"
+            aut = 6
+            comp = 6
+            rel = 6
+            zdp = "Progresión sostenida dentro de los parámetros esperados."
+            estrat = "Seguimiento formativo regular."
+
+        est_entry = {
+            "id": est_id,
+            "promedio": round(_finite_float(val, 70.0), 1),
+            "nivel_cbl": nivel_cbl,
+            "riesgo_abandono": riesgo_ab,
+            "autonomia_deci_ryan": aut,
+            "competencia_deci_ryan": comp,
+            "relacion_deci_ryan": rel,
+            "alerta_outsourcing_cognitivo": is_outsourcing,
+            "requiere_triangulacion": is_outsourcing,
+            "zdp_vygotsky": zdp,
+            "estrategia_hacker_curriculo": estrat,
+            "recomendacion": f"Plan formativo personalizado para {est_id if is_anonymized else nombre_real}."
+        }
+        if not is_anonymized:
+            est_entry["nombre_real"] = nombre_real
+        estudiantes_list.append(est_entry)
+
+    n = len(scores) if scores else 1
+    prom = round(_finite_float(sum(scores) / n if scores else 70.0, 70.0), 1)
+    mediana = round(_finite_float(statistics.median(scores) if scores else 70.0, 70.0), 1)
+    desv = round(_finite_float(statistics.stdev(scores) if len(scores) > 1 else 0.0, 0.0), 1)
+
+    # Estadísticos de distribución (Asimetría y Curtosis)
+    s_scores = pd.Series(scores)
+    skew_val = round(_finite_float(s_scores.skew() if len(s_scores) > 2 else 0.0, 0.0), 2)
+    kurt_val = round(_finite_float(s_scores.kurt() if len(s_scores) > 3 else 0.0, 0.0), 2)
+
+    if skew_val < -0.5:
+        skew_diag = "Asimetría Negativa: Concentración en notas altas (sesgo a la izquierda)."
+    elif skew_val > 0.5:
+        skew_diag = "Asimetría Positiva: Concentración en notas bajas (sesgo a la derecha)."
+    else:
+        skew_diag = "Distribución Cuasi-Simétrica: Calificaciones balanceadas."
+
+    if kurt_val > 1.0:
+        kurt_diag = "Leptocúrtica: Alta concentración de estudiantes en torno a la media."
+    elif kurt_val < -1.0:
+        kurt_diag = "Platicúrtica: Distribución aplanada y polarizada (alta dispersión)."
+    else:
+        kurt_diag = "Mesocúrtica: Dispersión moderada equivalente a normalidad."
+
+    # Correlaciones de Rangos de Spearman (No paramétricas, con manejo correcto de empates)
+    def compute_spearman(col_x, col_y):
+        try:
+            valid = df[[col_x, col_y]].apply(pd.to_numeric, errors="coerce").dropna()
+            if len(valid) < 3 or valid[col_x].nunique() < 2 or valid[col_y].nunique() < 2:
+                return 0.0
+            rho = valid[col_x].corr(valid[col_y], method="spearman")
+            if pd.isna(rho):
+                return 0.0
+            return round(_finite_float(rho, 0.0), 2)
+        except Exception:
+            return 0.0
+
+    asist_col = None
+    for c in ["Total_Asistidas", "Porcentaje_%", "Asistencia", "Porcentaje_Asistencia"]:
+        if c in df.columns:
+            asist_col = c
+            break
+
+    spearman_asist_nota = compute_spearman(asist_col, perf_col) if asist_col and perf_col else 0.0
+    spearman_proceso_nota = compute_spearman(iter_col, perf_col) if iter_col and perf_col else 0.0
+
+    gauss_data = [{"rango": f"{r}-{r+9}", "estudiantes": sum(1 for p in scores if r <= p < r+10)} for r in range(0, 101, 10)]
+    
+    scatter_data = []
+    for e in estudiantes_list:
+        row_match = df[df[id_col].astype(str) == e["id"]]
+        it_val = 15
+        if not row_match.empty and iter_col and iter_col in row_match.columns:
+            try:
+                it_val = int(float(row_match[iter_col].values[0]))
+            except Exception:
+                pass
+        scatter_data.append({
+            "id": e["id"],
+            "promedio": e["promedio"],
+            "iteraciones": it_val,
+            "riesgo": e["riesgo_abandono"],
+            "alerta_outsourcing": e["alerta_outsourcing_cognitivo"]
+        })
+
+    deci_ryan_class = {
+        "autonomia": round(_finite_float(sum(e["autonomia_deci_ryan"] for e in estudiantes_list) / n, 7.0), 1),
+        "competencia": round(_finite_float(sum(e["competencia_deci_ryan"] for e in estudiantes_list) / n, 7.0), 1),
+        "relacion": round(_finite_float(sum(e["relacion_deci_ryan"] for e in estudiantes_list) / n, 7.0), 1),
+    }
+
+    insights = {
+        "subject": subject_name,
+        "generated_at": pd.Timestamp.now().isoformat(),
+        "total_students": len(scores),
+        "promedio_general": prom,
+        "mediana_general": mediana,
+        "desviacion_estandar": desv,
+        "skewness": skew_val,
+        "skewness_diagnostico": skew_diag,
+        "kurtosis": kurt_val,
+        "kurtosis_diagnostico": kurt_diag,
+        "spearman_asistencia_nota": spearman_asist_nota,
+        "spearman_proceso_nota": spearman_proceso_nota,
+        "riesgo_abandono": risk_count,
+        "cobertura_cbl": "Análisis Multidimensional Activo",
+        "alerta_outsourcing_cognitivo": (outsourcing_count > 0),
+        "outsourcing_count": outsourcing_count,
+        "potencial_oculto_count": hidden_count,
+        "necesidad_andamiaje_vygotsky": f"{risk_count} estudiantes requieren andamiaje urgente; {hidden_count} con potencial oculto detectado.",
+        "alertas": [
+            f"{outsourcing_count} estudiantes con alerta de Outsourcing Cognitivo (requieren Triangulación Socrática)." if outsourcing_count > 0 else "Sin anomalías de Outsourcing Cognitivo detectadas.",
+            f"{risk_count} estudiantes clasificados en riesgo de rezago o abandono." if risk_count > 0 else "Nivel de retención óptimo en la clase.",
+            f"{hidden_count} estudiantes con alto proceso pero notas moderadas (Potencial Oculto)." if hidden_count > 0 else "Procesos y notas alineados en el grupo.",
+            f"Diagnóstico de Forma: {skew_diag} (Asimetría g1 = {skew_val})."
+        ],
+        "deci_ryan_clase": deci_ryan_class,
+        "gauss_distribucion": gauss_data,
+        "scatter_rendimiento_proceso": scatter_data,
+        "estudiantes": estudiantes_list,
+        "hipotesis_gemini": f"El grupo de {subject_name} presenta un promedio de {prom:.1f}/100 (Mediana: {mediana:.1f}) con desviación estándar de {desv:.1f}. Asimetría de Fisher: {skew_val} ({skew_diag}). Se identifican {risk_count} casos en riesgo y {outsourcing_count} alertas de outsourcing cognitivo.",
+        "motor_ia": {
+            "modo": "local_heuristico",
+            "modelo": "motor_determinista_no_parametrico",
+            "mensaje": "Motor analítico determinista local ejecutado.",
+            "fallback_activado": True,
+            "error_motivo": None
+        }
+    }
+
+    # Verificar API Key de Gemini para enriquecimiento cualitativo opcional
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         from dotenv import load_dotenv
         load_dotenv(os.path.join(backend_dir, ".env"))
         api_key = os.environ.get("GEMINI_API_KEY")
 
-    insights = None
-    informe_texto = ""
     error_gemini_msg = None
 
-    if api_key:
+    if api_key and not is_anonymized:
+        error_gemini_msg = "BASE_NO_ANONIMIZADA"
+        print("[PRIVACIDAD] BASE_LIMPIA_ANONIMIZADA.xlsx no existe; no se enviarán datos sin anonimizar a Gemini. Usando motor local.")
+    elif api_key:
         try:
             from google import genai
             from google.genai import types
@@ -120,41 +334,26 @@ def run():
             datos_estudiantes = df.head(30).to_csv(index=False)
             prompt = f"""Eres un experto pedagógico en Analítica de Aprendizaje con Enfoque Humano (Deci & Ryan, Vygotsky, Freire).
 Asignatura: {subject_name}
-Datos del grupo:
+Estadísticas exactas ya calculadas (NO las modifiques): promedio={prom}, mediana={mediana}, desv={desv}, skewness={skew_val}, kurtosis={kurt_val}, spearman_asistencia={spearman_asist_nota}, spearman_proceso={spearman_proceso_nota}, riesgo={risk_count}, outsourcing={outsourcing_count}, potencial_oculto={hidden_count}.
+Datos anonimizados del grupo:
 {datos_estudiantes}
 
-Escribe un informe analítico estructurado en formato JSON estricto con las siguientes claves:
+Devuelve únicamente enriquecimiento cualitativo en JSON estricto:
 {{
-  "promedio_general": 75.0,
-  "desviacion_estandar": 12.0,
-  "riesgo_abandono": 2,
-  "cobertura_cbl": "CBL Activo",
-  "alerta_outsourcing_cognitivo": true,
-  "outsourcing_count": 2,
-  "potencial_oculto_count": 3,
   "necesidad_andamiaje_vygotsky": "Descripción analítica de la ZDP.",
   "alertas": ["Alerta 1", "Alerta 2"],
-  "deci_ryan_clase": {{"autonomia": 7.0, "competencia": 6.8, "relacion": 7.2}},
   "hipotesis_gemini": "Párrafo interpretativo profundo sobre el grupo.",
   "estudiantes": [
     {{
       "id": "Est_001",
-      "promedio": 85.0,
-      "nivel_cbl": "Competente",
-      "riesgo_abandono": "Bajo",
-      "autonomia_deci_ryan": 8,
-      "competencia_deci_ryan": 8,
-      "relacion_deci_ryan": 7,
-      "alerta_outsourcing_cognitivo": false,
-      "requiere_triangulacion": false,
       "zdp_vygotsky": "En consolidación",
       "estrategia_hacker_curriculo": "Estrategia pedagógica",
       "recomendacion": "Recomendación"
     }}
   ]
 }}"""
-            gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-            print(f"Consultando a {gemini_model} con Structured Outputs...")
+            gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+            print(f"Consultando a {gemini_model} para enriquecimiento cualitativo...")
             response = client.models.generate_content(
                 model=gemini_model,
                 contents=prompt,
@@ -163,252 +362,55 @@ Escribe un informe analítico estructurado en formato JSON estricto con las sigu
                     temperature=0.2
                 ),
             )
-            raw_text = response.text.strip()
-            insights = json.loads(raw_text)
+            ai_data = json.loads(response.text.strip())
+            if isinstance(ai_data, list):
+                ai_data = ai_data[0] if ai_data and isinstance(ai_data[0], dict) else {}
 
-            # Normalizar si Gemini devolvió un array [ {...} ] en lugar de un diccionario { ... }
-            if isinstance(insights, list):
-                if len(insights) > 0 and isinstance(insights[0], dict):
-                    if "estudiantes" in insights[0]:
-                        insights = insights[0]
-                    else:
-                        insights = {"estudiantes": insights}
-                else:
-                    insights = {"estudiantes": []}
-
-            if isinstance(insights, dict) and insights.get("estudiantes"):
+            if isinstance(ai_data, dict):
+                if ai_data.get("necesidad_andamiaje_vygotsky"):
+                    insights["necesidad_andamiaje_vygotsky"] = str(ai_data["necesidad_andamiaje_vygotsky"])
+                if isinstance(ai_data.get("alertas"), list) and ai_data["alertas"]:
+                    insights["alertas"] = [str(a) for a in ai_data["alertas"]]
+                if ai_data.get("hipotesis_gemini"):
+                    insights["hipotesis_gemini"] = str(ai_data["hipotesis_gemini"])
+                ai_by_id = {
+                    str(e.get("id")): e
+                    for e in ai_data.get("estudiantes", [])
+                    if isinstance(e, dict) and e.get("id")
+                }
+                for est in insights["estudiantes"]:
+                    enr = ai_by_id.get(est["id"])
+                    if enr:
+                        for fld in ("zdp_vygotsky", "estrategia_hacker_curriculo", "recomendacion"):
+                            if enr.get(fld):
+                                est[fld] = str(enr[fld])
                 insights["motor_ia"] = {
                     "modo": "gemini",
                     "modelo": gemini_model,
-                    "mensaje": f"Análisis cualitativo y pedagógico generado exitosamente con {gemini_model}.",
+                    "mensaje": f"Análisis cualitativo y pedagógico enriquecido con {gemini_model} sobre estadísticas deterministas verificadas.",
                     "fallback_activado": False,
                     "error_motivo": None
                 }
-                informe_texto = insights.get("hipotesis_gemini", "")
         except Exception as e:
             error_gemini_msg = str(e)
-            print(f"[IA ADVERTENCIA] Falló consulta a Gemini ({e}). Activando motor determinista local de contingencia.")
-            insights = None
+            print(f"[IA ADVERTENCIA] Falló consulta a Gemini ({e}). Conservando motor determinista local.")
     else:
         error_gemini_msg = "API_KEY_NO_CONFIGURADA"
-        print("[IA ADVERTENCIA] GEMINI_API_KEY no detectada. Activando motor determinista local de contingencia.")
+        print("[IA ADVERTENCIA] GEMINI_API_KEY no detectada. Usando motor determinista local.")
 
-    # Motor Analítico Determinista / Robusto (si no hay Gemini o falló)
-    if not insights or not insights.get("estudiantes"):
-        print("Ejecutando motor analítico con Enfoque Humano...")
-        estudiantes_list = []
-        scores = []
-        outsourcing_count = 0
-        risk_count = 0
-        hidden_count = 0
-
-        for i, row in df.iterrows():
-            est_id = str(row[id_col])
-            nombre_real = llave.get(est_id, est_id)
-            
-            try:
-                val = float(row[perf_col]) if perf_col in row and pd.notnull(row[perf_col]) else 70.0
-            except Exception:
-                val = 70.0
-            scores.append(val)
-            
-            # Obtener iteraciones si existen
-            iters = 0
-            if iter_col and iter_col in row and pd.notnull(row[iter_col]):
-                try:
-                    iters = int(float(row[iter_col]))
-                except Exception:
-                    iters = 0
-
-            # Detección de Outsourcing Cognitivo
-            is_outsourcing = (val >= 90 and iters <= 5 and iter_col is not None)
-            is_risk = (val < 51)
-            is_hidden = (55 <= val <= 75 and iters >= 20)
-
-            if is_outsourcing:
-                outsourcing_count += 1
-                nivel_cbl = "Avanzado (no verificado)"
-                riesgo_ab = "Bajo (aparente)"
-                aut = 2
-                comp = 2
-                rel = 3
-                zdp = "Zona de Confort Digital: Riesgo de outsourcing cognitivo."
-                estrat = "Triangulación Socrática obligatoria. Re-evaluación oral del proceso."
-            elif is_risk:
-                risk_count += 1
-                nivel_cbl = "Inicial / En Riesgo"
-                riesgo_ab = "Alto"
-                aut = 3
-                comp = 3
-                rel = 4
-                zdp = "Prerrequisitos pendientes: Requiere andamiaje intensivo."
-                estrat = "Entrevista motivacional y articulación de apoyo socioeducativo."
-            elif is_hidden:
-                hidden_count += 1
-                nivel_cbl = "Competente"
-                riesgo_ab = "Bajo"
-                aut = 7
-                comp = 6
-                rel = 8
-                zdp = "ZDP activa: Potencial real supera las calificaciones cuantitativas."
-                estrat = "Andamiaje en expresión académica y rúbricas alternativas (DUA)."
-            elif val >= 80:
-                nivel_cbl = "Avanzado"
-                riesgo_ab = "Bajo"
-                aut = 9
-                comp = 9
-                rel = 8
-                zdp = "Maestría: Listo para proyectos de investigación autónomos."
-                estrat = "Asignar rol de mentor de pares y desafíos avanzados."
-            else:
-                nivel_cbl = "Competente"
-                riesgo_ab = "Bajo"
-                aut = 6
-                comp = 6
-                rel = 6
-                zdp = "Progresión sostenida dentro de los parámetros esperados."
-                estrat = "Seguimiento formativo regular."
-
-            estudiantes_list.append({
-                "id": est_id,
-                "nombre_real": nombre_real,
-                "promedio": round(val, 1),
-                "nivel_cbl": nivel_cbl,
-                "riesgo_abandono": riesgo_ab,
-                "autonomia_deci_ryan": aut,
-                "competencia_deci_ryan": comp,
-                "relacion_deci_ryan": rel,
-                "alerta_outsourcing_cognitivo": is_outsourcing,
-                "requiere_triangulacion": is_outsourcing,
-                "zdp_vygotsky": zdp,
-                "estrategia_hacker_curriculo": estrat,
-                "recomendacion": f"Plan formativo personalizado para {nombre_real}."
-            })
-
-        n = len(scores) if scores else 1
-        prom = round(sum(scores)/n, 1) if scores else 70.0
-        mediana = round(float(statistics.median(scores)), 1) if scores else 70.0
-        desv = round(statistics.stdev(scores), 1) if len(scores) > 1 else 0.0
-
-        # Estadísticos de distribución (Asimetría y Curtosis)
-        s_scores = pd.Series(scores)
-        skew_val = round(float(s_scores.skew()), 2) if len(s_scores) > 2 else 0.0
-        kurt_val = round(float(s_scores.kurt()), 2) if len(s_scores) > 3 else 0.0
-
-        if skew_val < -0.5:
-            skew_diag = "Asimetría Negativa: Concentración en notas altas (sesgo a la izquierda)."
-        elif skew_val > 0.5:
-            skew_diag = "Asimetría Positiva: Concentración en notas bajas (sesgo a la derecha)."
-        else:
-            skew_diag = "Distribución Cuasi-Simétrica: Calificaciones balanceadas."
-
-        if kurt_val > 1.0:
-            kurt_diag = "Leptocúrtica: Alta concentración de estudiantes en torno a la media."
-        elif kurt_val < -1.0:
-            kurt_diag = "Platicúrtica: Distribución aplanada y polarizada (alta dispersión)."
-        else:
-            kurt_diag = "Mesocúrtica: Dispersión moderada equivalente a normalidad."
-
-        # Correlaciones de Rangos de Spearman (No paramétricas, robustas para muestras pequeñas)
-        def compute_spearman(col_x, col_y):
-            try:
-                valid = df[[col_x, col_y]].dropna()
-                if len(valid) < 3:
-                    return 0.0
-                vx = list(valid[col_x])
-                vy = list(valid[col_y])
-                def get_ranks(arr):
-                    s_idx = sorted(range(len(arr)), key=lambda k: arr[k])
-                    r = [0] * len(arr)
-                    for rank_num, idx in enumerate(s_idx, 1):
-                        r[idx] = rank_num
-                    return r
-                rx = get_ranks(vx)
-                ry = get_ranks(vy)
-                n = len(rx)
-                d_sq = sum((rx[i] - ry[i]) ** 2 for i in range(n))
-                rho = 1.0 - (6.0 * d_sq) / (n * (n ** 2 - 1))
-                return round(float(rho), 2)
-            except Exception:
-                return 0.0
-
-        asist_col = None
-        for c in ["Total_Asistidas", "Porcentaje_%", "Asistencia", "Porcentaje_Asistencia"]:
-            if c in df.columns:
-                asist_col = c
-                break
-
-        spearman_asist_nota = compute_spearman(asist_col, perf_col) if asist_col and perf_col else 0.0
-        spearman_proceso_nota = compute_spearman(iter_col, perf_col) if iter_col and perf_col else 0.0
-
-        gauss_data = [{"rango": f"{r}-{r+9}", "estudiantes": sum(1 for p in scores if r <= p < r+10)} for r in range(0, 101, 10)]
-        
-        scatter_data = []
-        for e in estudiantes_list:
-            row_match = df[df[id_col].astype(str) == e["id"]]
-            it_val = 15
-            if not row_match.empty and iter_col and iter_col in row_match.columns:
-                try:
-                    it_val = int(row_match[iter_col].values[0])
-                except Exception:
-                    pass
-            scatter_data.append({
-                "id": e["id"],
-                "promedio": e["promedio"],
-                "iteraciones": it_val,
-                "riesgo": e["riesgo_abandono"],
-                "alerta_outsourcing": e["alerta_outsourcing_cognitivo"]
-            })
-
-        deci_ryan_class = {
-            "autonomia": round(sum(e["autonomia_deci_ryan"] for e in estudiantes_list) / n, 1),
-            "competencia": round(sum(e["competencia_deci_ryan"] for e in estudiantes_list) / n, 1),
-            "relacion": round(sum(e["relacion_deci_ryan"] for e in estudiantes_list) / n, 1),
+    if error_gemini_msg:
+        insights["motor_ia"] = {
+            "modo": "local_heuristico",
+            "modelo": "motor_determinista_no_parametrico",
+            "mensaje": (
+                "Medida de Contingencia Pedagógica: La clave de API de Gemini no está configurada aún en el sistema. "
+                if error_gemini_msg == "API_KEY_NO_CONFIGURADA" else
+                f"Medida de Contingencia Pedagógica: La API de Gemini no se utilizó ({error_gemini_msg}). "
+            ) + "Se ejecutó el motor analítico determinista local con cálculo matemático puro (Spearman ρ, Asimetría Fisher g1, Curtosis g2 y ZDP Vygotsky) para garantizar la continuidad pedagógica sin pérdida de datos.",
+            "fallback_activado": True,
+            "error_motivo": error_gemini_msg
         }
-
-        insights = {
-            "subject": subject_name,
-            "generated_at": pd.Timestamp.now().isoformat(),
-            "total_students": n,
-            "promedio_general": prom,
-            "mediana_general": mediana,
-            "desviacion_estandar": desv,
-            "skewness": skew_val,
-            "skewness_diagnostico": skew_diag,
-            "kurtosis": kurt_val,
-            "kurtosis_diagnostico": kurt_diag,
-            "spearman_asistencia_nota": spearman_asist_nota,
-            "spearman_proceso_nota": spearman_proceso_nota,
-            "riesgo_abandono": risk_count,
-            "cobertura_cbl": "Análisis Multidimensional Activo",
-            "alerta_outsourcing_cognitivo": (outsourcing_count > 0),
-            "outsourcing_count": outsourcing_count,
-            "potencial_oculto_count": hidden_count,
-            "necesidad_andamiaje_vygotsky": f"{risk_count} estudiantes requieren andamiaje urgente; {hidden_count} con potencial oculto detectado.",
-            "alertas": [
-                f"{outsourcing_count} estudiantes con alerta de Outsourcing Cognitivo (requieren Triangulación Socrática)." if outsourcing_count > 0 else "Sin anomalías de Outsourcing Cognitivo detectadas.",
-                f"{risk_count} estudiantes clasificados en riesgo de rezago o abandono." if risk_count > 0 else "Nivel de retención óptimo en la clase.",
-                f"{hidden_count} estudiantes con alto proceso pero notas moderadas (Potencial Oculto)." if hidden_count > 0 else "Procesos y notas alineados en el grupo.",
-                f"Diagnóstico de Forma: {skew_diag} (Asimetría g1 = {skew_val})."
-            ],
-            "deci_ryan_clase": deci_ryan_class,
-            "gauss_distribucion": gauss_data,
-            "scatter_rendimiento_proceso": scatter_data,
-            "estudiantes": estudiantes_list,
-            "hipotesis_gemini": f"El grupo de {subject_name} presenta un promedio de {prom:.1f}/100 (Mediana: {mediana:.1f}) con desviación estándar de {desv:.1f}. Asimetría de Fisher: {skew_val} ({skew_diag}). Se identifican {risk_count} casos en riesgo y {outsourcing_count} alertas de outsourcing cognitivo.",
-            "motor_ia": {
-                "modo": "local_heuristico",
-                "modelo": "motor_determinista_no_parametrico",
-                "mensaje": (
-                    "Medida de Contingencia Pedagógica: La clave de API de Gemini no está configurada aún en el sistema. "
-                    if error_gemini_msg == "API_KEY_NO_CONFIGURADA" else
-                    f"Medida de Contingencia Pedagógica: La API de Gemini reportó una incidencia ({error_gemini_msg}). "
-                ) + "Se ejecutó el motor analítico determinista local con cálculo matemático puro (Spearman ρ, Asimetría Fisher g1, Curtosis g2 y ZDP Vygotsky) para garantizar la continuidad pedagógica sin pérdida de datos.",
-                "fallback_activado": True,
-                "error_motivo": error_gemini_msg
-            }
-        }
-        informe_texto = insights["hipotesis_gemini"]
+    informe_texto = insights["hipotesis_gemini"]
 
     # Generar gráficos Matplotlib
     fig1_path = os.path.join(target_dir, "fig1_notas.png")
@@ -825,7 +827,7 @@ Escribe un informe analítico estructurado en formato JSON estricto con las sigu
 
     # Guardar insights.json
     with open(json_output, 'w', encoding='utf-8') as f:
-        json.dump(insights, f, ensure_ascii=False, indent=4)
+        json.dump(insights, f, ensure_ascii=False, indent=4, allow_nan=False)
     print(f"JSON guardado: {json_output}")
 
     # Registro en Control de Versiones Documental (ISO 21001:2018 Cláusula 7.5)

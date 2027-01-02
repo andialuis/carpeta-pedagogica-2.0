@@ -54,12 +54,20 @@ def run():
     else:
         print("No se encontró columna de nombres; conservando estructura.")
         
+    import unicodedata
+
+    def _norm(s: str) -> str:
+        return "".join(
+            ch for ch in unicodedata.normalize("NFD", str(s).lower())
+            if unicodedata.category(ch) != "Mn"
+        )
+
     # Limpiar columnas de datos personales (PII)
     pii_keywords = ["email", "correo", "telefono", "celular", "cedula", "ci-", "dni", "rut", "arquetipo"]
-    cols_to_drop = [c for c in df.columns if any(k in str(c).lower() for k in pii_keywords)]
+    cols_to_drop = [c for c in df.columns if any(k in _norm(c) for k in pii_keywords)]
     if cols_to_drop:
         print(f"Eliminando columnas PII: {cols_to_drop}")
-        df.drop(columns=cols_to_drop, inplace=True, errors='ignore')
+        df = df.drop(columns=cols_to_drop, errors='ignore')
 
     # Imputar valores vacíos con diferenciación estadística:
     # 1. Variables de conteo/frecuencia (iteraciones, clicks, eventos Moodle): NaN = 0 (cero real de actividad)
@@ -69,16 +77,16 @@ def run():
     count_keywords = ["iteracion", "prompt", "moodle", "evento", "click", "asist", "total_asist", "horas"]
     for col in df.columns:
         if df[col].isnull().any():
-            is_count = any(k in str(col).lower() for k in count_keywords)
-            if df[col].dtype in ['float64', 'int64']:
+            is_count = any(k in _norm(col) for k in count_keywords)
+            if pd.api.types.is_numeric_dtype(df[col]):
                 if is_count:
-                    df[col].fillna(0, inplace=True)
+                    df[col] = df[col].fillna(0)
                 else:
                     med = df[col].median()
-                    df[col].fillna(med, inplace=True)
+                    df[col] = df[col].fillna(0 if pd.isna(med) else med)
             else:
-                df[col].fillna("No registrado", inplace=True)
-                
+                df[col] = df[col].fillna("No registrado")
+
     # Guardar
     df.to_excel(output_file, index=False)
     print(f"Base limpia guardada en: {output_file}")

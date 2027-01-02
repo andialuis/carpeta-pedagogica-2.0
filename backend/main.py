@@ -20,13 +20,17 @@ TABLA DE CONTENIDOS DEL SISTEMA:
 12. Centro de Investigación Educativa Comparativa Eje A/B (`/api/research/*`)
 ================================================================================
 """
-from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
+from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+import hmac
 import shutil
 import os
 import json
 import anyio
 from dotenv import load_dotenv
+from starlette.background import BackgroundTask
+from path_safety import safe_segment, safe_filename, safe_resolve_under
 
 # Cargar variables de entorno desde .env
 env_path = os.path.join(os.path.dirname(__file__), ".env")
@@ -49,6 +53,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def optional_api_token_guard(request: Request, call_next):
+    configured_token = (os.environ.get("CARPETA_API_TOKEN") or "").strip()
+    if configured_token and request.method != "OPTIONS" and request.url.path.startswith("/api/"):
+        auth_header = request.headers.get("Authorization") or ""
+        supplied = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        if not supplied or not hmac.compare_digest(supplied, configured_token):
+            return JSONResponse(status_code=401, content={"detail": "No autorizado. Configura CARPETA_API_TOKEN."})
+    return await call_next(request)
+
 @app.get("/api/agents/list")
 def list_agents():
     """Devuelve la lista de agentes/módulos disponibles migrados."""
@@ -62,7 +77,7 @@ def list_agents():
     }
 
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 
 class SubjectCreateRequest(BaseModel):
     name: str
@@ -81,12 +96,7 @@ import re
 
 def sanitize_folder_name(name: str) -> str:
     """Sanitiza el nombre de carpeta para prevenir Path Traversal y caracteres prohibidos en Windows."""
-    # Quitar secuencias peligrosas
-    clean = name.replace("..", "").replace("/", " ").replace("\\", " ")
-    # Quitar caracteres prohibidos en Windows: < > : " / \ | ? *
-    clean = re.sub(r'[<>:"/\\|?*]', '', clean)
-    clean = re.sub(r'\s+', ' ', clean).strip()
-    return clean if clean else "Asignatura_Sin_Nombre"
+    return safe_segment(name)
 
 @app.post("/api/subjects/create")
 async def create_subject(req: SubjectCreateRequest):
@@ -320,23 +330,30 @@ async def run_agent(module_id: str, subject_name: str = None, db = Depends(get_d
         raise HTTPException(status_code=404, detail=f"Script {script_name} no encontrado en agents")
         
     # Ejecutar el script pasando el subject_name como argumento CLI de forma no bloqueante
+    import sys
     try:
-        python_exe = os.path.join(os.path.dirname(__file__), "venv", "Scripts", "python.exe")
-        if not os.path.exists(python_exe):
-            python_exe = "python"
-            
+        python_exe = sys.executable
+
         def _exec_process():
             return subprocess.run(
                 [python_exe, full_script_path, subject_name],
                 capture_output=True,
                 text=True,
+                timeout=300,
                 cwd=os.path.join(os.path.dirname(__file__), "agents")
             )
 
         result = await anyio.to_thread.run_sync(_exec_process)
         script_output = result.stdout + ("\nSTDERR: " + result.stderr if result.stderr and result.returncode != 0 else "")
         if result.returncode != 0:
-            print(f"Error ejecutando agente {module_id}:", result.stderr)
+            raise HTTPException(
+                status_code=500,
+                detail=f"El agente {script_name} finalizó con error (código {result.returncode}): {(result.stderr or result.stdout)[:600]}"
+            )
+    except HTTPException:
+        raise
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=504, detail=f"El agente {script_name} excedió el límite de 300 segundos.")
     except Exception as e:
         print("Error ejecutando agente:", e)
         raise HTTPException(status_code=500, detail=f"Falló la ejecución del script: {e}")
@@ -412,7 +429,7 @@ def create_or_update_planning_model(model_data: dict):
 def get_subject_planning_details(subject_name: str):
     """Retorna la información de planificación para la materia (carpetas, modelo, borrador)."""
     clean_subj = sanitize_folder_name(subject_name)
-    dirs = ensure_subject_planning_dirs(clean_subj)
+    dirs = ensure_subject_planning_dirs(clean_subj, create=False)
     
     # Determinar modelo sugerido
     model_id = "cbl_modular_inv101" if "INV" in clean_subj.upper() or "QUIM" in clean_subj.upper() else "pdc_minedu_2026"
@@ -453,6 +470,9 @@ class PlanGenerateRequest(BaseModel):
     problema_contexto: Optional[str] = ""
     estudiantes_ac: Optional[str] = ""
 
+class ProcessPlanRequest(BaseModel):
+    draft_text: Optional[str] = None
+
 @app.post("/api/planning/subject/{subject_name}/generate")
 async def generate_plan_for_subject(subject_name: str, req: PlanGenerateRequest):
     """Genera el borrador del plan con IA o motor determinista."""
@@ -466,11 +486,16 @@ async def generate_plan_for_subject(subject_name: str, req: PlanGenerateRequest)
     return res
 
 @app.post("/api/planning/subject/{subject_name}/process")
-async def process_plan_for_subject(subject_name: str):
-    """Toma el borrador de entrada y lo inyecta en la plantilla Word en la carpeta de salida."""
+async def process_plan_for_subject(subject_name: str, req: Optional[ProcessPlanRequest] = None):
+    """Toma el borrador de entrada (o el enviado en el cuerpo) y lo inyecta en la plantilla Word en la carpeta de salida."""
     clean_subj = sanitize_folder_name(subject_name)
     
     def _run_proc():
+        if req and req.draft_text is not None:
+            dirs = ensure_subject_planning_dirs(clean_subj, create=True)
+            borrador_path = os.path.join(dirs["entrada"], "borrador_cbl.txt")
+            with open(borrador_path, "w", encoding="utf-8") as f:
+                f.write(req.draft_text)
         return process_cbl_plan_to_output(clean_subj)
         
     res = await anyio.to_thread.run_sync(_run_proc)
@@ -789,7 +814,8 @@ def export_rubric_docx(req: ExportRubricRequest):
     return FileResponse(
         path=temp_path,
         filename=filename,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        background=BackgroundTask(os.unlink, temp_path)
     )
 
 class StudentDuaSuggestRequest(BaseModel):
@@ -1102,18 +1128,24 @@ def read_root():
 
 @app.post("/api/documents/analyze-spreadsheet")
 async def upload_and_analyze(file: UploadFile = File(...)):
-    if not (file.filename.endswith('.csv') or file.filename.endswith('.xlsx')):
+    safe_name = safe_filename(file.filename or "")
+    if not (safe_name.lower().endswith('.csv') or safe_name.lower().endswith('.xlsx')):
         raise HTTPException(status_code=400, detail="Solo se soportan archivos CSV o XLSX por ahora.")
-        
-    file_location = f"uploads/{file.filename}"
+
+    uploads_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+    os.makedirs(uploads_dir, exist_ok=True)
+    try:
+        file_location = safe_resolve_under(uploads_dir, safe_name)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Nombre de archivo inválido.")
     with open(file_location, "wb+") as file_object:
         shutil.copyfileobj(file.file, file_object)
-        
+
     # El archivo está guardado, pasamos a analizar la estructura con Gemini
     analysis_result = analyze_spreadsheet_structure(file_location)
-    
+
     return {
-        "filename": file.filename,
+        "filename": safe_name,
         "message": "Archivo pre-procesado. Requiere autorización humana.",
         "ai_analysis": analysis_result
     }
@@ -1207,7 +1239,7 @@ def download_version_control(subject_name: str):
     if not os.path.exists(wb_path):
         wb_path = init_version_control_workbook(subject_name)
     
-    clean_subj = re.sub(r'[<>:"/\\|?*]', '', subject_name).strip()
+    clean_subj = safe_segment(subject_name)
     if clean_subj.endswith("-REV"):
         clean_subj = clean_subj[:-4].strip()
     return FileResponse(
@@ -1236,10 +1268,13 @@ def get_version_summary(subject_name: str):
 @app.post("/api/documents/analyze-local")
 async def analyze_local(filepath: str):
     base_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
-    full_path = os.path.join(base_dir, filepath)
-    if not os.path.exists(full_path):
-        raise HTTPException(status_code=404, detail=f"File not found: {full_path}")
-        
+    try:
+        full_path = safe_resolve_under(base_dir, filepath)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Ruta de archivo no permitida.")
+    if not os.path.isfile(full_path):
+        raise HTTPException(status_code=404, detail="Archivo no encontrado.")
+
     analysis_result = analyze_spreadsheet_structure(full_path)
     return {
         "filename": os.path.basename(full_path),
@@ -1814,47 +1849,55 @@ def export_lms_feedback(subject_name: str, target_lms: str = "moodle"):
     import pandas as pd
     import io
     from fastapi.responses import Response
-    
+    from evaluation_service import get_students_dua_profile_list
+
     canonical_name, rev_dir = resolve_subject_folder(subject_name)
-    dua_path = os.path.join(rev_dir, "bases_de_datos", "dua_profiles.json")
-    insights_path = os.path.join(rev_dir, "bases_de_datos", "insights.json")
-    
-    dua_data = {}
-    if os.path.exists(dua_path):
-        try:
-            with open(dua_path, "r", encoding="utf-8") as f:
-                dua_data = json.load(f)
-        except Exception:
-            pass
+    safe_name = safe_segment(canonical_name).replace(" ", "_")
 
     records = []
-    # Si hay perfiles DUA, exportamos sus observaciones
-    if dua_data:
-        for st_id, prof in dua_data.items():
-            feedback_text = f"Compromiso: {prof.get('principio_1_compromiso', '')}. Acción: {prof.get('principio_3_accion_expresion', '')}. Instrumento: {prof.get('instrumento_clave', '')}."
-            records.append({
-                "Identificador": st_id,
-                "Iniciales": prof.get("iniciales", ""),
-                "Calificacion_Sugerida": prof.get("promedio", 75),
-                "Comentarios_Retroalimentacion": feedback_text
-            })
-    else:
-        # Muestra estándar
+    try:
+        profiles = get_students_dua_profile_list(canonical_name)
+    except Exception:
+        profiles = []
+
+    for prof in profiles:
+        feedback_text = (
+            f"Compromiso: {prof.get('principio_1_compromiso', '')}. "
+            f"Representación: {prof.get('principio_2_representacion', '')}. "
+            f"Acción: {prof.get('principio_3_accion_expresion', '')}. "
+            f"Instrumento: {prof.get('instrumento_clave', '')}."
+        )
         records.append({
-            "Identificador": "EST-001",
-            "Iniciales": "A.V.",
-            "Calificacion_Sugerida": 85,
-            "Comentarios_Retroalimentacion": "Excelente argumentación. Se recomienda defensa oral socrática para validar fuentes bibliográficas (DUA Acción/Expresión)."
+            "Identificador": prof.get("id", ""),
+            "Iniciales": prof.get("iniciales", ""),
+            "Calificacion_Sugerida": prof.get("promedio", ""),
+            "Comentarios_Retroalimentacion": feedback_text
         })
-        records.append({
-            "Identificador": "EST-002",
-            "Iniciales": "C.R.",
-            "Calificacion_Sugerida": 62,
-            "Comentarios_Retroalimentacion": "Refuerzo formativo en formulación de hipótesis. Andamiaje con batería de micro-quizzes de acompañamiento."
-        })
-        
+
+    if not records:
+        insights_path = os.path.join(rev_dir, "bases_de_datos", "insights.json")
+        if os.path.exists(insights_path):
+            try:
+                with open(insights_path, "r", encoding="utf-8") as f:
+                    ins = json.load(f)
+                for est in ins.get("estudiantes", []):
+                    records.append({
+                        "Identificador": est.get("id", ""),
+                        "Iniciales": est.get("id", ""),
+                        "Calificacion_Sugerida": est.get("promedio", ""),
+                        "Comentarios_Retroalimentacion": est.get("recomendacion", "")
+                    })
+            except Exception:
+                pass
+
+    if not records:
+        raise HTTPException(
+            status_code=404,
+            detail="No hay perfiles DUA ni resultados de Etapa 3 para exportar feedback LMS en esta asignatura."
+        )
+
     df = pd.DataFrame(records)
-    
+
     if target_lms == "moodle":
         # Formato CSV compatible con Moodle Gradebook Import
         df_moodle = df.rename(columns={
@@ -1867,7 +1910,7 @@ def export_lms_feedback(subject_name: str, target_lms: str = "moodle"):
         return Response(
             content=csv_buffer.getvalue().encode("utf-8-sig"),
             media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_MOODLE_{canonical_name}.csv"'}
+            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_MOODLE_{safe_name}.csv"'}
         )
     elif target_lms == "teams":
         # Formato Excel para Microsoft Teams Assignments
@@ -1876,7 +1919,7 @@ def export_lms_feedback(subject_name: str, target_lms: str = "moodle"):
         return Response(
             content=out.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_TEAMS_{canonical_name}.xlsx"'}
+            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_TEAMS_{safe_name}.xlsx"'}
         )
     else:
         # Formato CSV para Google Classroom
@@ -1885,12 +1928,12 @@ def export_lms_feedback(subject_name: str, target_lms: str = "moodle"):
         return Response(
             content=csv_buffer.getvalue().encode("utf-8-sig"),
             media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_CLASSROOM_{canonical_name}.csv"'}
+            headers={"Content-Disposition": f'attachment; filename="FEEDBACK_CLASSROOM_{safe_name}.csv"'}
         )
 
 @app.get("/api/system/backup")
-def download_system_backup():
-    """Genera y descarga un respaldo comprimido .ZIP de toda la carpeta de uploads y expedientes."""
+def download_system_backup(include_pii_keys: bool = False):
+    """Genera y descarga un respaldo comprimido .ZIP de la carpeta uploads (excluye _backups y llaves PII por defecto)."""
     import zipfile
     import io
     from fastapi.responses import Response
@@ -1901,8 +1944,11 @@ def download_system_backup():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         if os.path.exists(uploads_dir):
-            for root, _, files in os.walk(uploads_dir):
+            for root, dirs, files in os.walk(uploads_dir):
+                dirs[:] = [d for d in dirs if d != "_backups"]
                 for f in files:
+                    if not include_pii_keys and f == "llave_nombres.json":
+                        continue
                     fp = os.path.join(root, f)
                     rel = os.path.relpath(fp, uploads_dir)
                     zf.write(fp, rel)
@@ -1954,12 +2000,21 @@ async def backup_subject_drive_endpoint(subject_name: str):
 def download_backup_zip(filename: str):
     """Descarga el archivo ZIP del respaldo de una materia específica."""
     base_dir = os.path.dirname(os.path.dirname(__file__))
-    file_path = os.path.join(base_dir, "uploads", "_backups", filename)
-    if not os.path.exists(file_path):
+    backups_dir = os.path.join(base_dir, "uploads", "_backups")
+    try:
+        if "\x00" in filename or "/" in filename or "\\" in filename or ".." in filename:
+            raise ValueError("Invalid filename")
+        clean_filename = safe_filename(filename)
+        if clean_filename != filename:
+            raise ValueError("Invalid filename")
+        file_path = safe_resolve_under(backups_dir, clean_filename)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Nombre de archivo de respaldo no válido.")
+    if not os.path.isfile(file_path):
         raise HTTPException(status_code=404, detail="Archivo de respaldo no encontrado")
     return FileResponse(
         path=file_path,
-        filename=filename,
+        filename=clean_filename,
         media_type="application/zip"
     )
 

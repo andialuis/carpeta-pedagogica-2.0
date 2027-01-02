@@ -146,8 +146,8 @@ DEFAULT_MODELS = [
         "description": "Modelo de Educación Superior y Formación Científica estructurado en 4 fases de hitos con dimensiones Saber, Hacer, Ser, Sudor Intelectual y DUA.",
         "system": "superior",
         "drive_config": {
-            "input_folder": "https://drive.google.com/drive/folders/1g2QRr1X-Zp2oeSeXDlu-mqZYcYKpxHnW",
-            "output_folder": "https://drive.google.com/drive/folders/1jPfFlrbsy8_Mi3XaL8GaGdzHJa_Vun9p",
+            "input_folder": "https://drive.google.com/drive/folders/YOUR_INPUT_FOLDER_ID",
+            "output_folder": "https://drive.google.com/drive/folders/YOUR_OUTPUT_FOLDER_ID",
             "template_id": "Plantilla_CBL_Modular.docx"
         },
         "prompt_template": PROMPT_CBL_MODULAR,
@@ -168,9 +168,9 @@ DEFAULT_MODELS = [
         "description": "Modelo oficial con 4 momentos metodológicos (Práctica, Teoría, Valoración, Producción) y Consejo de Expertos (Dewey, Bruner, Malaguzzi, Wiggins, Papert, Freinet).",
         "system": "regular",
         "drive_config": {
-            "input_folder": "https://drive.google.com/drive/folders/1g2QRr1X-Zp2oeSeXDlu-mqZYcYKpxHnW",
-            "output_folder": "https://drive.google.com/drive/folders/1jPfFlrbsy8_Mi3XaL8GaGdzHJa_Vun9p",
-            "template_id": "1Fzz1XdxdVljRCmSKq_oULj-HcjW9gC9LP3ZhXCCadPo"
+            "input_folder": "https://drive.google.com/drive/folders/YOUR_INPUT_FOLDER_ID",
+            "output_folder": "https://drive.google.com/drive/folders/YOUR_OUTPUT_FOLDER_ID",
+            "template_id": "YOUR_TEMPLATE_DOC_ID"
         },
         "prompt_template": "PLAN DE DESARROLLO CURRICULAR (PDC) - ENFOQUE MINEDU 2026 & CONSEJO DE EXPERTOS...",
         "script_export": "// procesarPDC_V14 de Google Apps Script",
@@ -221,11 +221,12 @@ def save_planning_model(model_data: Dict[str, Any]) -> Dict[str, Any]:
         json.dump(models, f, ensure_ascii=False, indent=2)
     return model_data
 
-def ensure_subject_planning_dirs(subject_name: str) -> Dict[str, str]:
+def ensure_subject_planning_dirs(subject_name: str, create: bool = True) -> Dict[str, str]:
     """Crea y garantiza la estructura de carpetas locales para la planificación de la materia."""
     clean_subj = re.sub(r'[<>:"/\\|?*]', '', subject_name).strip()
     if clean_subj.endswith("-REV"):
         clean_subj = clean_subj[:-4].strip()
+    clean_subj = re.sub(r'\.\.+', '', clean_subj).strip(" .") or "SIN_NOMBRE"
     rev_name = f"{clean_subj}-REV"
     if not os.path.exists(os.path.join(BASE_UPLOADS, rev_name)) and os.path.exists(BASE_UPLOADS):
         clean_lower = clean_subj.lower()
@@ -242,18 +243,19 @@ def ensure_subject_planning_dirs(subject_name: str) -> Dict[str, str]:
     in_dir = os.path.join(subj_plan_dir, "entrada")
     out_dir = os.path.join(subj_plan_dir, "salida")
     tpl_dir = os.path.join(subj_plan_dir, "plantilla")
-    
-    os.makedirs(in_dir, exist_ok=True)
-    os.makedirs(out_dir, exist_ok=True)
-    os.makedirs(tpl_dir, exist_ok=True)
-
-    # Copiar plantilla base si no existe o si la de templates es más reciente
     dest_tpl = os.path.join(tpl_dir, "Plantilla_CBL_Modular_INV101.docx")
-    src_tpl = os.path.join(TEMPLATES_DIR, "Plantilla_CBL_Modular.docx")
-    if os.path.exists(src_tpl):
-        import shutil
-        if not os.path.exists(dest_tpl) or os.path.getmtime(src_tpl) > os.path.getmtime(dest_tpl):
-            shutil.copyfile(src_tpl, dest_tpl)
+    
+    if create:
+        os.makedirs(in_dir, exist_ok=True)
+        os.makedirs(out_dir, exist_ok=True)
+        os.makedirs(tpl_dir, exist_ok=True)
+
+        # Copiar plantilla base si no existe o si la de templates es más reciente
+        src_tpl = os.path.join(TEMPLATES_DIR, "Plantilla_CBL_Modular.docx")
+        if os.path.exists(src_tpl):
+            import shutil
+            if not os.path.exists(dest_tpl) or os.path.getmtime(src_tpl) > os.path.getmtime(dest_tpl):
+                shutil.copyfile(src_tpl, dest_tpl)
 
     return {
         "entrada": in_dir,
@@ -365,7 +367,7 @@ def generate_cbl_plan_draft(subject_name: str, params: Dict[str, Any], api_key: 
     prompt = prompt.replace("{{DATOS_DIAGNOSTICO}}", diagnostico_real)
 
     draft_text = ""
-    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
     motor = gemini_model
     fallback = False
 

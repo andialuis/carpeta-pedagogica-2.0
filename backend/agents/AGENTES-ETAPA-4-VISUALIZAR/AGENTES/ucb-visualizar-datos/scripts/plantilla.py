@@ -200,12 +200,17 @@ function verPestana(n, boton){
 
 
 def armar(config, titulo, subtitulo, paneles, pie):
+    import html
     colores = config["colores"]
-    cabecera = CABECERA.format(titulo=titulo, subtitulo=subtitulo,
-                               ancho=config["ancho_tablero"], **colores)
+    cabecera = CABECERA.format(
+        titulo=html.escape(str(titulo)),
+        subtitulo=html.escape(str(subtitulo)),
+        ancho=config["ancho_tablero"],
+        **colores,
+    )
     cuerpo = []
     for numero, contenido in enumerate(paneles, start=1):
         activo = "si" if numero == 1 else "no"
         cuerpo.append(f'<section class="panel" id="p{numero}" role="tabpanel" '
                       f'data-activo="{activo}">{contenido}</section>')
-    return cabecera + "".join(cuerpo) + PIE.replace("{pie}", pie)
+    return cabecera + "".join(cuerpo) + PIE.replace("{pie}", html.escape(str(pie)))
