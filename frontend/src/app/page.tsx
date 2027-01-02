@@ -8,29 +8,60 @@ import {
 } from 'lucide-react';
 import LmsConnectionModal from './components/LmsConnectionModal';
 
+interface SubjectVersion {
+  name: string;
+  files?: { filename?: string; path?: string }[];
+}
+
+interface PendingSubject {
+  name: string;
+  asignatura?: string;
+  code?: string;
+  group?: string;
+  versions?: SubjectVersion[];
+}
+
+interface AiSpreadsheetAnalysis {
+  suggested_mapping?: {
+    student_identifier_column?: string;
+    analytics_columns?: string[];
+  };
+  observations?: string;
+}
+
 export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
-  const [aiResult, setAiResult] = useState<any>(null);
+  const [aiResult, setAiResult] = useState<AiSpreadsheetAnalysis | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [pendingFiles, setPendingFiles] = useState<any[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<PendingSubject[]>([]);
   const [selectedLms, setSelectedLms] = useState<'standard' | 'moodle' | 'classroom' | 'teams'>('standard');
   const [isLmsModalOpen, setIsLmsModalOpen] = useState(false);
   const [lmsModalSubject, setLmsModalSubject] = useState('');
-
-  useEffect(() => {
-    fetchPendingFiles();
-  }, []);
 
   const fetchPendingFiles = async () => {
     try {
       const res = await fetch('/api/documents/pending', { cache: 'no-store' });
       const data = await res.json();
       setPendingFiles(data.subjects || []);
-    } catch (e) {
+    } catch {
       console.error("No se pudo conectar al backend.");
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setPendingFiles(data.subjects || []);
+      } catch {
+        console.error("No se pudo conectar al backend.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -359,15 +390,15 @@ export default function Home() {
               <div className="py-12 text-center text-slate-400 font-editorial">
                 <p className="text-base italic mb-2">No hay asignaturas ni archivos detectados.</p>
                 <p className="text-xs text-slate-500 font-sans-clean">
-                  Carga una planilla en la columna izquierda o haz clic en "+ Nueva Asignatura" para comenzar.
+                  Carga una planilla en la columna izquierda o haz clic en &quot;+ Nueva Asignatura&quot; para comenzar.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                {pendingFiles.map((subj: any, i: number) => {
-                  const hasRev = subj.versions?.some((v: any) => v.name.includes('REV'));
-                  const baseFilesCount = subj.versions?.find((v: any) => !v.name.includes('REV'))?.files?.length || 0;
-                  const revFilesCount = subj.versions?.find((v: any) => v.name.includes('REV'))?.files?.length || 0;
+                {pendingFiles.map((subj: PendingSubject, i: number) => {
+                  const hasRev = subj.versions?.some((v) => v.name.includes('REV'));
+                  const baseFilesCount = subj.versions?.find((v) => !v.name.includes('REV'))?.files?.length || 0;
+                  const revFilesCount = subj.versions?.find((v) => v.name.includes('REV'))?.files?.length || 0;
                   return (
                     <div key={i} className="border border-[#E8E3DA] rounded-2xl overflow-hidden shadow-2xs transition hover:border-amber-300">
                       {/* Cabecera de la Asignatura */}
@@ -568,7 +599,7 @@ export default function Home() {
       <LmsConnectionModal
         isOpen={isLmsModalOpen}
         onClose={() => setIsLmsModalOpen(false)}
-        subjects={pendingFiles.map((s: any) => s.name)}
+        subjects={pendingFiles.map((s) => s.name)}
         initialSubject={lmsModalSubject}
       />
     </div>

@@ -15,7 +15,7 @@ const handler = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         // Enviar el token al frontend para que pueda mandarlo al backend
-        (session as any).accessToken = token.accessToken;
+        (session as { accessToken?: unknown }).accessToken = token.accessToken;
       }
       return session;
     },

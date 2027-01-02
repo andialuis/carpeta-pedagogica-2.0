@@ -6,75 +6,131 @@ import {
 } from 'lucide-react';
 import DriveBackupModal from '../components/DriveBackupModal';
 
+interface AgentModule {
+  id: string;
+  name: string;
+  description: string;
+  products?: string;
+}
+
+interface AgentHistoryEntry {
+  [key: string]: unknown;
+}
+
+interface SubjectEntry {
+  name: string;
+  [key: string]: unknown;
+}
+
+interface AuditDimension {
+  id: string;
+  name: string;
+  detail?: string;
+  impact?: string;
+}
+
+interface AuditData {
+  stage_id: string;
+  subject_name: string;
+  status: string;
+  dimensions_detected: AuditDimension[];
+  dimensions_missing: AuditDimension[];
+  trade_offs: {
+    ventajas: string[];
+    desventajas: string[];
+  };
+  instrument_suggested?: {
+    instrument_id: string;
+    name: string;
+    description: string;
+    benefit: string;
+  } | null;
+}
+
+const FALLBACK_MODULES: AgentModule[] = [
+  { id: "e1", name: "Etapa 1: Preparar Datos & Control de Versiones", description: "Limpia y clasifica los datos crudos, e inicializa la Matriz de Control de Versiones Documental (ISO 21001:2018 Cláusula 7.5).", products: "BASE_INTEGRADA.xlsx, CONTROL_VERSIONES_DOCUMENTAL.xlsx" },
+  { id: "e2", name: "Etapa 2: Procesar Datos", description: "Anonimiza e imputa datos vacíos (Crea diccionario de nombres).", products: "BASE_LIMPIA_ANONIMIZADA.xlsx, llave_nombres.json" },
+  { id: "e3", name: "Etapa 3: Analizar Datos & Auditoría Cognitiva", description: "Genera indicadores multidimensionales, auditoría de outsourcing e hipótesis usando Gemini.", products: "INFORME_COMPLETO_E3.docx, insights.json" },
+  { id: "e4", name: "Etapa 4: Visualizar Datos", description: "Construye los tableros analíticos interactivos.", products: "Dashboard Interactivo Web (Next.js)" }
+];
+
 export default function AgentsDashboard() {
-  const [modules, setModules] = useState<any[]>([]);
-  const [history, setHistory] = useState<any[]>([]);
+  const [modules, setModules] = useState<AgentModule[]>([]);
+  const [, setHistory] = useState<AgentHistoryEntry[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
   const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<SubjectEntry[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
   
   // Estado para el Modal HITL de Auditoría de Datos
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
-  const [auditData, setAuditData] = useState<any>(null);
+  const [auditData, setAuditData] = useState<AuditData | null>(null);
   const [pendingModuleId, setPendingModuleId] = useState<string | null>(null);
 
   // Estado para el Respaldo en Google Drive
   const [showDriveModal, setShowDriveModal] = useState(false);
   const [stage1JustCompleted, setStage1JustCompleted] = useState(false);
 
-  useEffect(() => {
-    fetchModules();
-    fetchSubjects();
-  }, []);
-
-  useEffect(() => {
-    if (selectedSubject) {
-      fetchHistory(selectedSubject);
-    }
-  }, [selectedSubject]);
-
-  const fetchSubjects = async () => {
-    try {
-      const res = await fetch('/api/documents/pending', { cache: 'no-store' });
-      const data = await res.json();
-      setSubjects(data.subjects || []);
-      if (data.subjects && data.subjects.length > 0) {
-        setSelectedSubject(data.subjects[0].name);
-      }
-    } catch (e) {
-      console.error("Error fetching subjects");
-    }
-  };
-
   const fetchHistory = async (subject: string) => {
     try {
       const res = await fetch(`/api/agents/history/${encodeURIComponent(subject)}`, { cache: 'no-store' });
       const data = await res.json();
       setHistory(data.history || []);
-    } catch (e) {
+    } catch {
       console.error("Error fetching history");
     }
   };
 
-  const fetchModules = async () => {
-    try {
-      const res = await fetch('/api/agents/list', { cache: 'no-store' });
-      const data = await res.json();
-      setModules(data.modules && data.modules.length > 0 ? data.modules : fallbackModules);
-    } catch (e) {
-      console.error("Error fetching modules", e);
-      setModules(fallbackModules);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/agents/list', { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) {
+          setModules(data.modules && data.modules.length > 0 ? data.modules : FALLBACK_MODULES);
+        }
+      } catch (e) {
+        console.error("Error fetching modules", e);
+        if (!cancelled) setModules(FALLBACK_MODULES);
+      }
+    })();
+    (async () => {
+      try {
+        const res = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) {
+          setSubjects(data.subjects || []);
+          if (data.subjects && data.subjects.length > 0) {
+            setSelectedSubject(data.subjects[0].name);
+          }
+        }
+      } catch {
+        console.error("Error fetching subjects");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const fallbackModules = [
-    { id: "e1", name: "Etapa 1: Preparar Datos & Control de Versiones", description: "Limpia y clasifica los datos crudos, e inicializa la Matriz de Control de Versiones Documental (ISO 21001:2018 Cláusula 7.5).", products: "BASE_INTEGRADA.xlsx, CONTROL_VERSIONES_DOCUMENTAL.xlsx" },
-    { id: "e2", name: "Etapa 2: Procesar Datos", description: "Anonimiza e imputa datos vacíos (Crea diccionario de nombres).", products: "BASE_LIMPIA_ANONIMIZADA.xlsx, llave_nombres.json" },
-    { id: "e3", name: "Etapa 3: Analizar Datos & Auditoría Cognitiva", description: "Genera indicadores multidimensionales, auditoría de outsourcing e hipótesis usando Gemini.", products: "INFORME_COMPLETO_E3.docx, insights.json" },
-    { id: "e4", name: "Etapa 4: Visualizar Datos", description: "Construye los tableros analíticos interactivos.", products: "Dashboard Interactivo Web (Next.js)" }
-  ];
+  useEffect(() => {
+    if (!selectedSubject) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/agents/history/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setHistory(data.history || []);
+      } catch {
+        console.error("Error fetching history");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSubject]);
 
   // Dispara la auditoría de suficiencia antes de ejecutar
   const initiateStageExecution = async (moduleId: string) => {
@@ -156,10 +212,11 @@ export default function AgentsDashboard() {
         }, 1500);
       }
 
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Error de conexión con el servidor.';
       setLogs((prev) => [
         ...prev, 
-        `[ERROR] Falló la ejecución del agente: ${e.message || 'Error de conexión con el servidor.'}`,
+        `[ERROR] Falló la ejecución del agente: ${msg}`,
         `[SUGERENCIA] Presiona el botón de actualizar (↻) para reintentar la inferencia.`
       ]);
     }
@@ -342,7 +399,7 @@ export default function AgentsDashboard() {
           </div>
           <div className="flex-1 p-5 overflow-y-auto font-mono text-xs text-emerald-400 space-y-1">
             {logs.length === 0 ? (
-              <p className="text-slate-500 italic">Haz clic en 'Evaluar y Ejecutar' en cualquier etapa para auditar suficiencia e iniciar el procesamiento...</p>
+              <p className="text-slate-500 italic">Haz clic en &apos;Evaluar y Ejecutar&apos; en cualquier etapa para auditar suficiencia e iniciar el procesamiento...</p>
             ) : (
               logs.map((log, i) => (
                 <div key={i} className="leading-relaxed">{log}</div>
@@ -396,7 +453,7 @@ export default function AgentsDashboard() {
                     1. Cobertura de Dimensiones de Analítica:
                   </h3>
                   <div className="space-y-2">
-                    {auditData.dimensions_detected.map((dim: any) => (
+                    {auditData.dimensions_detected.map((dim: AuditDimension) => (
                       <div key={dim.id} className="flex items-start gap-2.5 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-xs text-emerald-900">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                         <div>
@@ -404,7 +461,7 @@ export default function AgentsDashboard() {
                         </div>
                       </div>
                     ))}
-                    {auditData.dimensions_missing.map((dim: any) => (
+                    {auditData.dimensions_missing.map((dim: AuditDimension) => (
                       <div key={dim.id} className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 p-2.5 rounded-xl text-xs text-amber-900">
                         <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                         <div>
@@ -457,7 +514,7 @@ export default function AgentsDashboard() {
                       </span>
                     </div>
                     <button 
-                      onClick={() => handleDownloadInstrument(auditData.instrument_suggested.instrument_id)}
+                      onClick={() => auditData.instrument_suggested && handleDownloadInstrument(auditData.instrument_suggested.instrument_id)}
                       className="bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 font-semibold text-xs px-4 py-2.5 rounded-xl transition shadow-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <FileDown className="w-4 h-4" />

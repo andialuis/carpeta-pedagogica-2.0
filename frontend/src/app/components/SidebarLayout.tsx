@@ -29,7 +29,23 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   };
 
   useEffect(() => {
-    checkGeminiStatus();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/settings/gemini-status', { cache: 'no-store' });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setGeminiStatus(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setGeminiStatus({ configured: false, model: 'motor_local' });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Flujo Pedagógico Secuencial y Lógica de Trabajo
@@ -151,7 +167,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             <div className="bg-gradient-to-br from-[#F7F4EE] to-[#EFEAE1] p-3 rounded-xl border border-[#E2DDD5] text-center">
               <Compass className="w-4 h-4 text-amber-700 mx-auto mb-1 opacity-80" />
               <p className="font-editorial italic text-[11px] text-slate-700 font-medium leading-snug">
-                "Enseñar es un acto de coraje y creación."
+                &quot;Enseñar es un acto de coraje y creación.&quot;
               </p>
               <span className="text-[9px] text-slate-400 block mt-0.5">Paulo Freire</span>
             </div>

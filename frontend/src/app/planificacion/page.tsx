@@ -6,12 +6,34 @@ import {
   ExternalLink, Layers, CheckCircle2, AlertCircle, Code, Eye
 } from 'lucide-react';
 
+interface PlanningSubject {
+  name: string;
+  [key: string]: unknown;
+}
+
+interface PlanningModel {
+  id: string;
+  name: string;
+  description?: string;
+  system?: string;
+  prompt_template?: string;
+  drive_config?: {
+    input_folder?: string;
+    output_folder?: string;
+    template_id?: string;
+  };
+}
+
+interface PlanningDirs {
+  [key: string]: unknown;
+}
+
 export default function PlanificacionPage() {
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<PlanningSubject[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-  const [models, setModels] = useState<any[]>([]);
+  const [models, setModels] = useState<PlanningModel[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('cbl_modular_inv101');
-  const [activeModel, setActiveModel] = useState<any>(null);
+  const [activeModel, setActiveModel] = useState<PlanningModel | null>(null);
 
   // Parámetros del Formulario
   const [params, setParams] = useState({
@@ -25,16 +47,15 @@ export default function PlanificacionPage() {
   });
 
   const [draftText, setDraftText] = useState<string>('');
-  const [hasDraft, setHasDraft] = useState(false);
+  const [, setHasDraft] = useState(false);
   const [outputFiles, setOutputFiles] = useState<string[]>([]);
-  const [dirs, setDirs] = useState<any>(null);
+  const [, setDirs] = useState<PlanningDirs | null>(null);
 
   // Estados de carga y feedback
-  const [isLoading, setIsLoading] = useState(false);
+  const [, setIsLoading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [copiedScript, setCopiedScript] = useState(false);
   const [copiedDraft, setCopiedDraft] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -54,42 +75,23 @@ export default function PlanificacionPage() {
     }
   });
 
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  useEffect(() => {
-    if (selectedSubject) {
-      fetchSubjectPlanning(selectedSubject);
-    }
-  }, [selectedSubject]);
-
-  useEffect(() => {
-    const found = models.find((m) => m.id === selectedModelId);
-    if (found) {
-      setActiveModel(found);
-    }
-  }, [selectedModelId, models]);
-
   const fetchInitialData = async () => {
     setIsLoading(true);
     try {
-      // 1. Obtener materias
       const resSubj = await fetch('/api/documents/pending', { cache: 'no-store' });
       const dataSubj = await resSubj.json();
-      const list = dataSubj.subjects || [];
+      const list: PlanningSubject[] = dataSubj.subjects || [];
       setSubjects(list);
       
       const searchParams = new URLSearchParams(window.location.search);
       const urlSubj = searchParams.get('subject');
-      if (urlSubj && list.some((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
-        const found = list.find((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj));
+      if (urlSubj && list.some((s) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
+        const found = list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj));
         setSelectedSubject(found ? found.name : urlSubj);
       } else if (list.length > 0) {
         setSelectedSubject(list[0].name);
       }
 
-      // 2. Obtener modelos de planificación
       const resMod = await fetch('/api/planning/models', { cache: 'no-store' });
       const dataMod = await resMod.json();
       setModels(dataMod.models || []);
@@ -121,6 +123,65 @@ export default function PlanificacionPage() {
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const resSubj = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const dataSubj = await resSubj.json();
+        if (cancelled) return;
+        const list: PlanningSubject[] = dataSubj.subjects || [];
+        setSubjects(list);
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const urlSubj = searchParams.get('subject');
+        if (urlSubj && list.some((s) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
+          const found = list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj));
+          setSelectedSubject(found ? found.name : urlSubj);
+        } else if (list.length > 0) {
+          setSelectedSubject(list[0].name);
+        }
+
+        const resMod = await fetch('/api/planning/models', { cache: 'no-store' });
+        const dataMod = await resMod.json();
+        if (cancelled) return;
+        setModels(dataMod.models || []);
+        if (dataMod.models && dataMod.models.length > 0) {
+          setSelectedModelId(dataMod.models[0].id);
+          setActiveModel(dataMod.models[0]);
+        }
+      } catch (e) {
+        console.error('Error cargando datos de planificación', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSubject) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/planning/subject/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (cancelled) return;
+        setDirs(data.dirs);
+        setHasDraft(data.has_draft);
+        setDraftText(data.draft_text || '');
+        setOutputFiles(data.output_files || []);
+        if (data.model?.id) {
+          setSelectedModelId(data.model.id);
+          setActiveModel(data.model);
+        }
+      } catch (e) {
+        console.error('Error cargando planificación de asignatura', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSubject]);
+
+  const displayedModel = models.find((m) => m.id === selectedModelId) || activeModel;
+
   const handleGenerateDraft = async () => {
     setIsGenerating(true);
     setFeedback(null);
@@ -138,8 +199,9 @@ export default function PlanificacionPage() {
         message: `¡Borrador generado con éxito utilizando motor: ${data.motor_utilizado || 'IA'}!`
       });
       fetchSubjectPlanning(selectedSubject);
-    } catch (e: any) {
-      setFeedback({ type: 'error', message: `Error generando borrador: ${e.message}` });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setFeedback({ type: 'error', message: `Error generando borrador: ${msg}` });
     } finally {
       setIsGenerating(false);
     }
@@ -163,16 +225,17 @@ export default function PlanificacionPage() {
       } else {
         setFeedback({ type: 'error', message: data.message || 'Error procesando plan.' });
       }
-    } catch (e: any) {
-      setFeedback({ type: 'error', message: `Fallo de inyección: ${e.message}` });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setFeedback({ type: 'error', message: `Fallo de inyección: ${msg}` });
     } finally {
       setIsProcessing(false);
     }
   };
 
   const handleCopyPrompt = () => {
-    if (!activeModel?.prompt_template) return;
-    let fullPrompt = activeModel.prompt_template
+    if (!displayedModel?.prompt_template) return;
+    const fullPrompt = displayedModel.prompt_template
       .replace('{{MATERIA}}', selectedSubject)
       .replace('{{CODIGO_MODULO}}', params.codigo_modulo)
       .replace('{{DOCENTE}}', params.docente)
@@ -274,13 +337,13 @@ export default function PlanificacionPage() {
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="max-w-3xl">
             <span className="text-[10px] font-bold tracking-widest uppercase text-amber-800 bg-amber-100/90 px-2.5 py-0.5 rounded-full border border-amber-300 inline-block mb-1.5">
-              Modelo Activo • {activeModel?.system === 'superior' ? 'Educación Superior' : 'Subsistema Regular'}
+              Modelo Activo • {displayedModel?.system === 'superior' ? 'Educación Superior' : 'Subsistema Regular'}
             </span>
             <h2 className="font-editorial font-bold text-slate-900 text-xl">
-              {activeModel?.name || 'Cargando modelo...'}
+              {displayedModel?.name || 'Cargando modelo...'}
             </h2>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              {activeModel?.description}
+              {displayedModel?.description}
             </p>
           </div>
           
@@ -416,7 +479,7 @@ export default function PlanificacionPage() {
 
             <div className="space-y-2 pt-1">
               <a
-                href={activeModel?.drive_config?.input_folder || 'https://drive.google.com'}
+                href={displayedModel?.drive_config?.input_folder || 'https://drive.google.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between p-2.5 rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] hover:bg-[#F2EDE5] transition text-slate-700 font-semibold"
@@ -428,7 +491,7 @@ export default function PlanificacionPage() {
               </a>
 
               <a
-                href={activeModel?.drive_config?.output_folder || 'https://drive.google.com'}
+                href={displayedModel?.drive_config?.output_folder || 'https://drive.google.com'}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between p-2.5 rounded-xl border border-[#E2DDD5] bg-[#FAF8F5] hover:bg-[#F2EDE5] transition text-slate-700 font-semibold"
@@ -442,7 +505,7 @@ export default function PlanificacionPage() {
               <div className="p-2.5 rounded-xl border border-[#E2DDD5] bg-slate-50 text-slate-600 text-[11px]">
                 <span className="font-bold block text-slate-800 mb-0.5">Plantilla Vinculada:</span>
                 <span className="font-mono text-[10px] text-slate-500 block truncate">
-                  {activeModel?.drive_config?.template_id || 'Plantilla_CBL_Modular.docx'}
+                  {displayedModel?.drive_config?.template_id || 'Plantilla_CBL_Modular.docx'}
                 </span>
               </div>
             </div>
