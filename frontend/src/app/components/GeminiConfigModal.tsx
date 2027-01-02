@@ -22,13 +22,6 @@ export default function GeminiConfigModal({ isOpen, onClose, onStatusChange }: G
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchStatus();
-      setFeedback(null);
-    }
-  }, [isOpen]);
-
   const fetchStatus = async () => {
     setIsLoading(true);
     try {
@@ -43,6 +36,26 @@ export default function GeminiConfigModal({ isOpen, onClose, onStatusChange }: G
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/settings/gemini-status');
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setFeedback(null);
+          setStatusData(data);
+        }
+      } catch (e) {
+        console.error('Error fetching Gemini status', e);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const handleSaveKey = async () => {
     if (!inputKey.trim()) {
@@ -75,10 +88,11 @@ export default function GeminiConfigModal({ isOpen, onClose, onStatusChange }: G
           text: data.message || 'No se pudo validar la clave. El motor determinista local sigue activo.'
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       setFeedback({
         type: 'error',
-        text: `Error de comunicación con el servidor: ${err.message}. Operando en motor local.`
+        text: `Error de comunicación con el servidor: ${msg}. Operando en motor local.`
       });
     } finally {
       setIsSaving(false);

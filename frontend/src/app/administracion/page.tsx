@@ -8,16 +8,19 @@ import {
 import GeminiConfigModal from '../components/GeminiConfigModal';
 
 export default function AdministracionPage() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<{
+    materias?: string[];
+    total_materias?: number;
+    total_archivos?: number;
+    espacio_utilizado_mb?: number;
+    gemini_modelo?: string;
+    [key: string]: unknown;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGeminiModalOpen, setIsGeminiModalOpen] = useState(false);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
   const [targetLms, setTargetLms] = useState<'moodle' | 'classroom' | 'teams'>('moodle');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-
-  useEffect(() => {
-    fetchStats();
-  }, []);
 
   const fetchStats = async () => {
     setIsLoading(true);
@@ -30,12 +33,31 @@ export default function AdministracionPage() {
           setSelectedSubject((prev) => prev || data.materias[0]);
         }
       }
-    } catch (e) {
+    } catch {
       console.error("Error al obtener estadísticas del sistema");
     } finally {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/system/stats', { cache: 'no-store' });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setStats(data);
+          if (data.materias && data.materias.length > 0) {
+            setSelectedSubject((prev) => prev || data.materias[0]);
+          }
+        }
+      } catch {
+        console.error("Error al obtener estadísticas del sistema");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleClearCache = async () => {
     try {

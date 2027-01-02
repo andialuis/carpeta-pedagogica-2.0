@@ -21,20 +21,24 @@ export default function PedagogicalCopilot() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const subjParam = params.get('subject');
     if (subjParam) {
-      setCurrentSubject(subjParam);
+      Promise.resolve().then(() => {
+        if (!cancelled) setCurrentSubject(subjParam);
+      });
     } else {
       fetch('/api/documents/pending')
         .then(res => res.json())
         .then(data => {
-          if (data.subjects && data.subjects.length > 0) {
+          if (!cancelled && data.subjects && data.subjects.length > 0) {
             setCurrentSubject(data.subjects[0].name);
           }
         })
         .catch(() => {});
     }
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {

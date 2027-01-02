@@ -167,7 +167,7 @@ export default function DocumentacionPage() {
                     <span>Tablero de Control & Diagnóstico Ejecutivo</span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed font-serif-warm mb-2">
-                    En <code>/analytics</code>, explora la distribución gaussiana del grupo, la correlación de notas vs asistencia, el radar de autodeterminación (Autonomía, Competencia, Relación) y haz clic en <strong>"✨ Diagnóstico Ejecutivo (IA)"</strong> para generar el informe cualitativo para coordinación académica.
+                    En <code>/analytics</code>, explora la distribución gaussiana del grupo, la correlación de notas vs asistencia, el radar de autodeterminación (Autonomía, Competencia, Relación) y haz clic en <strong>&quot;✨ Diagnóstico Ejecutivo (IA)&quot;</strong> para generar el informe cualitativo para coordinación académica.
                   </p>
                   <span className="text-[10px] bg-white text-slate-700 font-semibold px-2.5 py-1 rounded-lg border border-[#DDD7CD] inline-block">
                     ✓ Exportación del dataset anonimizado a Excel o CSV para SPSS/R
@@ -186,7 +186,7 @@ export default function DocumentacionPage() {
                     <span>Evaluación Formativa, DUA & Dossier Oficial</span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed font-serif-warm mb-2">
-                    En <code>/evaluacion</code>, genera rúbricas analíticas por niveles de desempeño y descárgalas en Word (<code>.docx</code>). En la <strong>Matriz DUA</strong>, activa el botón <strong>"✨ Sugerir con IA"</strong> para personalizar la adaptación según los 3 principios CAST, y compila el <strong>Dossier Oficial Consolidado (.docx)</strong> con un solo clic.
+                    En <code>/evaluacion</code>, genera rúbricas analíticas por niveles de desempeño y descárgalas en Word (<code>.docx</code>). En la <strong>Matriz DUA</strong>, activa el botón <strong>&quot;✨ Sugerir con IA&quot;</strong> para personalizar la adaptación según los 3 principios CAST, y compila el <strong>Dossier Oficial Consolidado (.docx)</strong> con un solo clic.
                   </p>
                   <span className="text-[10px] bg-white text-slate-700 font-semibold px-2.5 py-1 rounded-lg border border-[#DDD7CD] inline-block">
                     ✓ Detección de outsourcing cognitivo y entrevista de triangulación socrática
@@ -299,7 +299,7 @@ export default function DocumentacionPage() {
 
               <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E8E3DA]">
                 <h3 className="text-sm font-bold text-slate-900 font-sans-clean mb-1">
-                  3. Principio "Human-in-the-loop" (Soberanía Docente)
+                  3. Principio &quot;Human-in-the-loop&quot; (Soberanía Docente)
                 </h3>
                 <p>
                   La inteligencia artificial (Google Gemini) y el motor determinista local actúan exclusivamente como <strong>asistentes y copilotos metodológicos</strong>. Ninguna métrica, alerta de riesgo o recomendación de adaptación exime ni reemplaza el criterio ético y pedagógico soberano del docente frente al estudiante.
@@ -388,7 +388,7 @@ export default function DocumentacionPage() {
                 Vigilancia Epistémica contra el Outsourcing Cognitivo
               </h4>
               <p className="text-amber-900 leading-relaxed font-serif-warm">
-                El <em>outsourcing cognitivo</em> ocurre cuando un estudiante delega a la inteligencia artificial el proceso de abstracción, síntesis y redacción sin ejercitar su propio esfuerzo reflexivo ("sudor intelectual"). La plataforma no castiga punitivamente el uso de IA, sino que prescribe la <strong>Guía de Triangulación Socrática</strong>: una entrevista dialógica breve de 5 minutos donde el alumno valida su comprensión verbal y defiende sus fuentes.
+                El <em>outsourcing cognitivo</em> ocurre cuando un estudiante delega a la inteligencia artificial el proceso de abstracción, síntesis y redacción sin ejercitar su propio esfuerzo reflexivo (&quot;sudor intelectual&quot;). La plataforma no castiga punitivamente el uso de IA, sino que prescribe la <strong>Guía de Triangulación Socrática</strong>: una entrevista dialógica breve de 5 minutos donde el alumno valida su comprensión verbal y defiende sus fuentes.
               </p>
             </div>
           </div>

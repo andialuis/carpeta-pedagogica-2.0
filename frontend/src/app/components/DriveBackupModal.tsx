@@ -9,31 +9,53 @@ interface DriveBackupModalProps {
   subjectName: string;
 }
 
+interface DriveBackupResult {
+  message?: string;
+  folder_url?: string;
+  folder_id?: string;
+  files_uploaded?: number;
+  zip_filename?: string;
+  zip_size_mb?: number | string;
+  archived_files_count?: number;
+  mode?: string;
+  drive_link?: string;
+  download_url?: string;
+  [key: string]: unknown;
+}
+
+interface DriveStatus {
+  configured?: boolean;
+  authenticated?: boolean;
+  message?: string;
+  [key: string]: unknown;
+}
+
 export default function DriveBackupModal({ isOpen, onClose, subjectName }: DriveBackupModalProps) {
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<DriveBackupResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [driveStatus, setDriveStatus] = useState<any>(null);
+  const [driveStatus, setDriveStatus] = useState<DriveStatus | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setResult(null);
-      setError(null);
-      fetchDriveStatus();
-    }
-  }, [isOpen]);
-
-  const fetchDriveStatus = async () => {
-    try {
-      const res = await fetch('/api/drive/status');
-      if (res.ok) {
-        const data = await res.json();
-        setDriveStatus(data);
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/drive/status');
+        if (res.ok && !cancelled) {
+          const data: DriveStatus = await res.json();
+          setResult(null);
+          setError(null);
+          setDriveStatus(data);
+        }
+      } catch (e) {
+        console.warn('No se pudo verificar estado de Drive:', e);
       }
-    } catch (e) {
-      console.warn('No se pudo verificar estado de Drive:', e);
-    }
-  };
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   const handleCreateBackup = async () => {
     if (!subjectName) return;
@@ -50,8 +72,9 @@ export default function DriveBackupModal({ isOpen, onClose, subjectName }: Drive
         throw new Error(data.detail || 'Error al generar el respaldo.');
       }
       setResult(data);
-    } catch (err: any) {
-      setError(err.message || 'Ocurrió un error inesperado al conectar con Google Drive.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Ocurrió un error inesperado al conectar con Google Drive.';
+      setError(msg || 'Ocurrió un error inesperado al conectar con Google Drive.');
     } finally {
       setLoading(false);
     }

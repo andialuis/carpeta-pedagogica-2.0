@@ -20,29 +20,29 @@ export default function UserProfilePage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  const fetchProfile = async () => {
-    try {
-      const res = await fetch('/api/user/profile');
-      if (res.ok) {
-        const data = await res.json();
-        setProfile({
-          nombre: data.nombre || 'Luis Alfredo Andia Valverde',
-          titulo: data.titulo || 'Docente e Investigador Educativo',
-          institucion: data.institucion || 'Universidad / Comunidad Académica',
-          email: data.email || 'luis.andia.valverde@gmail.com',
-          bio: data.bio || 'Creador y desarrollador de Carpeta Pedagógica 2.0. Docente comprometido con el Aprendizaje Basado en Competencias (CBL), el Diseño Universal para el Aprendizaje (DUA marco CAST 2024) y la pedagogía crítica contra el outsourcing cognitivo.',
-          marco_predeterminado: data.marco_predeterminado || 'cbl_cast',
-          sensibilidad_outsourcing: data.sensibilidad_outsourcing || 'normal',
-          tolerancia_rezago: data.tolerancia_rezago || 'estricta',
-        });
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/user/profile');
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setProfile({
+            nombre: data.nombre || 'Luis Alfredo Andia Valverde',
+            titulo: data.titulo || 'Docente e Investigador Educativo',
+            institucion: data.institucion || 'Universidad / Comunidad Académica',
+            email: data.email || 'contacto@andialuis.com',
+            bio: data.bio || 'Creador y desarrollador de Carpeta Pedagógica 2.0. Docente comprometido con el Aprendizaje Basado en Competencias (CBL), el Diseño Universal para el Aprendizaje (DUA marco CAST 2024) y la pedagogía crítica contra el outsourcing cognitivo.',
+            marco_predeterminado: data.marco_predeterminado || 'cbl_cast',
+            sensibilidad_outsourcing: data.sensibilidad_outsourcing || 'normal',
+            tolerancia_rezago: data.tolerancia_rezago || 'estricta',
+          });
+        }
+      } catch {
+        console.error("Error al cargar perfil");
       }
-    } catch (e) {
-      console.error("Error al cargar perfil");
-    }
-  };
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

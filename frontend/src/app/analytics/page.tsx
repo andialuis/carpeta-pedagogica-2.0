@@ -8,14 +8,103 @@ import {
 import { AlertCircle, TrendingUp, TrendingDown, Users, BookOpen, Brain, Activity, Target, ShieldAlert, CheckCircle2, FileDown, Cpu, Sparkles, FileText, Award, Copy, Check, X } from 'lucide-react';
 import GeminiConfigModal from '../components/GeminiConfigModal';
 
+interface AnalyticsSubject {
+  name: string;
+  [key: string]: unknown;
+}
+
+interface GaussBucket {
+  rango: string;
+  estudiantes: number;
+}
+
+interface ScatterPointRaw {
+  id: string;
+  iteraciones?: number;
+  promedio?: number;
+  riesgo?: string;
+  alerta_outsourcing?: boolean;
+}
+
+interface AnalyticsStudent {
+  id: string;
+  nombre_real?: string;
+  promedio?: number;
+  rendimiento_actual?: number;
+  iteraciones?: number;
+  riesgo_abandono?: string;
+  riesgo_outsourcing?: string;
+  alerta_outsourcing_cognitivo?: boolean;
+  autonomia_deci_ryan?: number;
+  competencia_deci_ryan?: number;
+  relacion_deci_ryan?: number;
+  zdp_vygotsky?: string;
+  estrategia_hacker_curriculo?: string;
+  recomendacion?: string;
+  nivel_cbl?: string;
+  nivel_proficiencia_cbl?: string;
+  [key: string]: unknown;
+}
+
+interface AnalyticsInsights {
+  gauss_distribucion?: GaussBucket[];
+  scatter_rendimiento_proceso?: ScatterPointRaw[];
+  total_students?: number;
+  riesgo_abandono?: number;
+  outsourcing_count?: number;
+  potencial_oculto_count?: number;
+  promedio_general?: number | string;
+  mediana_general?: number | string;
+  skewness?: number | string;
+  skewness_diagnostico?: string;
+  kurtosis?: number | string;
+  kurtosis_diagnostico?: string;
+  spearman_proceso_nota?: number | string;
+  alertas?: string[];
+  estudiantes?: AnalyticsStudent[];
+  motor_ia?: { modo?: string; modelo?: string; mensaje?: string; fallback_activado?: boolean; [key: string]: unknown };
+  alerta_outsourcing_cognitivo?: boolean;
+  necesidad_andamiaje_vygotsky?: string;
+  [key: string]: unknown;
+}
+
+interface AnalyticsData {
+  insights?: AnalyticsInsights;
+  llaves?: Record<string, string>;
+  [key: string]: unknown;
+}
+
+interface AuditData {
+  dimensions_missing?: Array<{ id: string; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
+
+interface RadarDatum {
+  subject: string;
+  A: number;
+  fullMark: number;
+}
+
 export default function AnalyticsDashboard() {
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<AnalyticsSubject[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-  const [analyticsData, setAnalyticsData] = useState<any>(null);
-  const [auditData, setAuditData] = useState<any>(null);
+  const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
+  const [auditData, setAuditData] = useState<AuditData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('general'); // general, pronosticos, intervencion, enfoque_humano, estudiantes
   const [isGeminiModalOpen, setIsGeminiModalOpen] = useState(false);
+
+  const fetchAnalytics = async (subject: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`/api/analytics/${encodeURIComponent(subject)}`, { cache: 'no-store' });
+      const data = await res.json();
+      setAnalyticsData(data);
+    } catch {
+      console.error("Error fetching analytics");
+    }
+    setIsLoading(false);
+  };
 
   // Estados para Diagnóstico Ejecutivo con IA
   const [isGeneratingNarrative, setIsGeneratingNarrative] = useState(false);
@@ -25,57 +114,55 @@ export default function AnalyticsDashboard() {
   const [copiedNarrative, setCopiedNarrative] = useState(false);
 
   useEffect(() => {
-    fetchSubjects();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const data = await res.json();
+        if (cancelled) return;
+        const list: AnalyticsSubject[] = data.subjects || [];
+        setSubjects(list);
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const urlSubj = searchParams.get('subject');
+        if (urlSubj && list.some((s) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
+          const found = list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj));
+          setSelectedSubject(found ? found.name : urlSubj);
+        } else if (list.length > 0) {
+          setSelectedSubject(list[0].name);
+        }
+      } catch {
+        console.error("Error fetching subjects");
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (selectedSubject) {
-      fetchAnalytics(selectedSubject);
-      fetchAudit(selectedSubject);
-    }
-  }, [selectedSubject]);
-
-  const fetchSubjects = async () => {
-    try {
-      const res = await fetch('/api/documents/pending', { cache: 'no-store' });
-      const data = await res.json();
-      const list = data.subjects || [];
-      setSubjects(list);
-      
-      const searchParams = new URLSearchParams(window.location.search);
-      const urlSubj = searchParams.get('subject');
-      if (urlSubj && list.some((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
-        const found = list.find((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj));
-        setSelectedSubject(found ? found.name : urlSubj);
-      } else if (list.length > 0) {
-        setSelectedSubject(list[0].name);
+    if (!selectedSubject) return;
+    let cancelled = false;
+    (async () => {
+      setIsLoading(true);
+      try {
+        const res = await fetch(`/api/analytics/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setAnalyticsData(data);
+      } catch {
+        console.error("Error fetching analytics");
       }
-    } catch (e) {
-      console.error("Error fetching subjects");
-    }
-  };
-
-  const fetchAnalytics = async (subject: string) => {
-    setIsLoading(true);
-    try {
-      const res = await fetch(`/api/analytics/${encodeURIComponent(subject)}`, { cache: 'no-store' });
-      const data = await res.json();
-      setAnalyticsData(data);
-    } catch (e) {
-      console.error("Error fetching analytics");
-    }
-    setIsLoading(false);
-  };
-
-  const fetchAudit = async (subject: string) => {
-    try {
-      const res = await fetch(`/api/stages/audit/${encodeURIComponent(subject)}/e3`, { method: 'POST', cache: 'no-store' });
-      const data = await res.json();
-      setAuditData(data);
-    } catch (e) {
-      console.error("Error fetching audit data");
-    }
-  };
+      if (!cancelled) setIsLoading(false);
+    })();
+    (async () => {
+      try {
+        const res = await fetch(`/api/stages/audit/${encodeURIComponent(selectedSubject)}/e3`, { method: 'POST', cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setAuditData(data);
+      } catch {
+        console.error("Error fetching audit data");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSubject]);
 
   const handleDownloadInstrument = (instrumentId: string) => {
     window.open(`/api/instruments/download/${instrumentId}`, '_blank');
@@ -134,12 +221,12 @@ export default function AnalyticsDashboard() {
 
   // 1. Distribución Gaussiana Dinámica de la Materia
   const activeGaussData = (analyticsData?.insights?.gauss_distribucion && analyticsData.insights.gauss_distribucion.length > 0)
-    ? analyticsData.insights.gauss_distribucion.map((g: any) => ({ name: g.rango, estudiantes: g.estudiantes }))
+    ? analyticsData.insights.gauss_distribucion.map((g) => ({ name: g.rango, estudiantes: g.estudiantes }))
     : distributionData;
 
   // 2. Correlación Proceso / Iteraciones vs Rendimiento Dinámica
   const activeScatterData = (analyticsData?.insights?.scatter_rendimiento_proceso && analyticsData.insights.scatter_rendimiento_proceso.length > 0)
-    ? analyticsData.insights.scatter_rendimiento_proceso.map((s: any) => ({
+    ? analyticsData.insights.scatter_rendimiento_proceso.map((s) => ({
         asistencia: s.iteraciones ?? 15,
         nota: s.promedio ?? 70,
         student: analyticsData?.llaves ? (analyticsData.llaves[s.id] || s.id) : s.id,
@@ -163,16 +250,16 @@ export default function AnalyticsDashboard() {
   ].filter(d => d.value > 0) : riskData;
 
   // Cálculo Promedio Deci&Ryan Dinámico
-  let radarData: any[] = [];
+  let radarData: RadarDatum[] = [];
   if (analyticsData?.insights?.estudiantes && analyticsData.insights.estudiantes.length > 0) {
     const ests = analyticsData.insights.estudiantes;
     let aut = 0, comp = 0, rel = 0;
     let count = 0;
-    ests.forEach((e:any) => {
+    ests.forEach((e) => {
       if (e.autonomia_deci_ryan !== undefined) {
         aut += e.autonomia_deci_ryan;
-        comp += e.competencia_deci_ryan;
-        rel += e.relacion_deci_ryan;
+        comp += e.competencia_deci_ryan ?? 0;
+        rel += e.relacion_deci_ryan ?? 0;
         count++;
       }
     });
@@ -185,40 +272,40 @@ export default function AnalyticsDashboard() {
     }
   }
 
-  const autScore = radarData.find((d: any) => d.subject === 'Autonomía')?.A || 75;
-  const compScore = radarData.find((d: any) => d.subject === 'Competencia')?.A || 72;
-  const relScore = radarData.find((d: any) => d.subject === 'Relación')?.A || 73;
+  const autScore = radarData.find((d) => d.subject === 'Autonomía')?.A || 75;
+  const compScore = radarData.find((d) => d.subject === 'Competencia')?.A || 72;
+  const relScore = radarData.find((d) => d.subject === 'Relación')?.A || 73;
 
-  const allStudents = analyticsData?.insights?.estudiantes || [];
-  const getStudentName = (st: any) => {
+  const allStudents: AnalyticsStudent[] = analyticsData?.insights?.estudiantes || [];
+  const getStudentName = (st: AnalyticsStudent) => {
     if (analyticsData?.llaves && analyticsData.llaves[st.id]) {
       return analyticsData.llaves[st.id];
     }
     return st.nombre_real || st.id;
   };
 
-  const andamiajeUrgenteList = allStudents.filter((st: any) => {
+  const andamiajeUrgenteList = allStudents.filter((st) => {
     const zdp = (st.zdp_vygotsky || '').toLowerCase();
     return zdp.includes('urgente') || zdp.includes('prerrequisito') || zdp.includes('intensivo') || st.riesgo_abandono === 'Alto';
   });
 
-  const potencialOcultoList = allStudents.filter((st: any) => {
+  const potencialOcultoList = allStudents.filter((st) => {
     const zdp = (st.zdp_vygotsky || '').toLowerCase();
-    return zdp.includes('potencial real') || zdp.includes('supera las calificaciones') || zdp.includes('potencial oculto') || (st.iteraciones > 15 && st.promedio < 75);
+    return zdp.includes('potencial real') || zdp.includes('supera las calificaciones') || zdp.includes('potencial oculto') || ((st.iteraciones ?? 0) > 15 && (st.promedio ?? 100) < 75);
   });
 
-  const confortDigitalList = allStudents.filter((st: any) => {
+  const confortDigitalList = allStudents.filter((st) => {
     const zdp = (st.zdp_vygotsky || '').toLowerCase();
     return zdp.includes('confort') || zdp.includes('outsourcing') || st.alerta_outsourcing_cognitivo;
   });
 
-  const maestriaAutonomaList = allStudents.filter((st: any) => {
+  const maestriaAutonomaList = allStudents.filter((st) => {
     const zdp = (st.zdp_vygotsky || '').toLowerCase();
     return zdp.includes('maestría') || zdp.includes('autónomo');
   });
 
   // Verifica si faltan dimensiones cualitativas (Sudor Intelectual)
-  const isProcessDataMissing = auditData?.dimensions_missing?.some((d: any) => d.id === 'process');
+  const isProcessDataMissing = auditData?.dimensions_missing?.some((d) => d.id === 'process');
 
   return (
     <div className="text-slate-800 pb-12 font-sans-clean">
@@ -636,7 +723,7 @@ export default function AnalyticsDashboard() {
                         De acuerdo con nuestro compromiso de Máxima Transparencia, no podemos presentarte las analíticas de Autodeterminación (Deci & Ryan) ni medir el Sudor Intelectual del grupo.
                       </p>
                       <p className="text-sm text-rose-600 mb-6">
-                        El sistema ha detectado que los datos cargados en la Etapa 1 consisten únicamente en variables numéricas o de rendimiento (evaluaciones tradicionales). Esto impide verificar si el estudiante ha dependido excesivamente de la IA sin aportar "músculo intelectual", dejándonos a ciegas frente al riesgo de <b>Outsourcing Cognitivo</b>.
+                        El sistema ha detectado que los datos cargados en la Etapa 1 consisten únicamente en variables numéricas o de rendimiento (evaluaciones tradicionales). Esto impide verificar si el estudiante ha dependido excesivamente de la IA sin aportar &quot;músculo intelectual&quot;, dejándonos a ciegas frente al riesgo de <b>Outsourcing Cognitivo</b>.
                       </p>
                       
                       <div className="bg-white border border-rose-200 p-5 rounded-xl">
@@ -667,7 +754,7 @@ export default function AnalyticsDashboard() {
                           Pedagogía Crítica & Conexión Humana
                         </span>
                         <blockquote className="font-editorial italic text-slate-900 text-lg leading-snug">
-                          "Enseñar no es transferir conocimiento, sino crear las posibilidades para su propia producción o construcción."
+                          &quot;Enseñar no es transferir conocimiento, sino crear las posibilidades para su propia producción o construcción.&quot;
                         </blockquote>
                         <span className="text-xs text-slate-500 font-semibold block mt-1.5 font-sans-clean">
                           Paulo Freire — Pedagogía de la Autonomía (1996)
@@ -855,7 +942,7 @@ export default function AnalyticsDashboard() {
                               </p>
                             ) : (
                               <div className="space-y-2 mt-2">
-                                {andamiajeUrgenteList.map((st: any, idx: number) => (
+                                {andamiajeUrgenteList.map((st, idx) => (
                                   <div key={idx} className="bg-white p-3 rounded-xl border border-rose-200 text-xs">
                                     <div className="flex items-center justify-between mb-1">
                                       <span className="font-bold text-slate-900">
@@ -896,7 +983,7 @@ export default function AnalyticsDashboard() {
                               <p className="text-xs text-slate-500 italic">Sin estudiantes en esta categoría.</p>
                             ) : (
                               <div className="space-y-2 mt-2">
-                                {potencialOcultoList.map((st: any, idx: number) => (
+                                {potencialOcultoList.map((st, idx) => (
                                   <div key={idx} className="bg-white p-3 rounded-xl border border-blue-200 text-xs shadow-2xs">
                                     <div className="flex items-center justify-between mb-1">
                                       <span className="font-bold text-slate-900">
@@ -930,7 +1017,7 @@ export default function AnalyticsDashboard() {
                                 </span>
                               </div>
                               <div className="flex flex-wrap gap-1.5 mt-2">
-                                {maestriaAutonomaList.map((st: any, idx: number) => (
+                                {maestriaAutonomaList.map((st, idx) => (
                                   <span key={idx} className="bg-white text-purple-900 border border-purple-200 px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shadow-2xs">
                                     <Award className="w-3 h-3 text-purple-600" />
                                     {getStudentName(st)} ({st.promedio} pts)
@@ -955,7 +1042,7 @@ export default function AnalyticsDashboard() {
                                 </span>
                               </div>
                               <div className="space-y-1.5 mt-2">
-                                {confortDigitalList.map((st: any, idx: number) => (
+                                {confortDigitalList.map((st, idx) => (
                                   <div key={idx} className="bg-white p-2.5 rounded-lg border border-amber-200 text-[11px]">
                                     <span className="font-bold text-slate-900">{getStudentName(st)}</span> ({st.promedio} pts): {st.zdp_vygotsky}
                                   </div>
@@ -1004,12 +1091,12 @@ export default function AnalyticsDashboard() {
                   </thead>
                   <tbody className="divide-y divide-[#F2EDE5]">
                     {analyticsData?.insights?.estudiantes && analyticsData.insights.estudiantes.length > 0 ? (
-                      analyticsData.insights.estudiantes.map((est: any, idx: number) => {
+                      analyticsData.insights.estudiantes.map((est, idx) => {
                         // Desencriptar el nombre usando la llave local
                         const realName = analyticsData.llaves ? analyticsData.llaves[est.id] || est.id : est.id;
                         const isOut = est.alerta_outsourcing_cognitivo || est.riesgo_outsourcing?.toLowerCase() === 'alto';
                         const isRisk = est.riesgo_abandono === 'Alto';
-                        const isMaster = (est.promedio >= 80 && !isOut);
+                        const isMaster = ((est.promedio ?? 0) >= 80 && !isOut);
                         
                         return (
                           <tr key={idx} className="hover:bg-[#FAF8F5]/80 transition">

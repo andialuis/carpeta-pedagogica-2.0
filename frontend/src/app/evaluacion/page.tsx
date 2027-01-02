@@ -7,20 +7,107 @@ import {
   Search, User, Settings2, FileText, CheckCheck, Clock
 } from 'lucide-react';
 
+interface EvalSubject {
+  name: string;
+  [key: string]: unknown;
+}
+
+interface MissingInstrument {
+  id?: string;
+  instrument_id: string;
+  name: string;
+  motivo?: string;
+}
+
+interface EvalEtapa {
+  nombre: string;
+  dimension?: string;
+  criterio?: string;
+  ponderacion: number;
+}
+
+interface FormalAc {
+  id?: string;
+  estudiante_iniciales: string;
+  diagnostico_necesidad: string;
+  ajustes_ponderacion?: { formativa: number; sumativa: number };
+  instrumentos_diferenciados?: string[];
+  observaciones?: string;
+}
+
+interface IntervencionAlerta {
+  iniciales: string;
+  alerta: string;
+  medida_pedagogica: string;
+  instrumento_obligatorio: string;
+  instrumento_nombre: string;
+}
+
+interface EvalPlanData {
+  plan_base?: { etapas?: EvalEtapa[] };
+  instrumentos_faltantes?: MissingInstrument[];
+  adaptaciones_curriculares_ac?: FormalAc[];
+  alertas_intervencion?: IntervencionAlerta[];
+  [key: string]: unknown;
+}
+
+interface CatalogInstrument {
+  id: string;
+  dimension?: string;
+  tipo_archivo?: string;
+  name: string;
+  impacto?: string;
+  descripcion?: string;
+}
+
+interface StudentDuaProfile {
+  id: string;
+  iniciales: string;
+  promedio?: number;
+  iteraciones?: number;
+  alerta_outsourcing?: boolean;
+  riesgo_alto?: boolean;
+  estado_datos?: string;
+  instrumentos_faltantes?: MissingInstrument[];
+  principio_1_compromiso?: string;
+  principio_2_representacion?: string;
+  principio_3_accion_expresion?: string;
+  instrumento_clave?: string;
+  tiempo_extendido?: boolean;
+  evaluacion_fragmentada?: boolean;
+  observaciones?: string;
+}
+
+interface RubricCriterion {
+  dimension: string;
+  peso: string;
+  emergente: string;
+  en_desarrollo: string;
+  competente: string;
+  avanzado: string;
+}
+
+interface GeneratedRubric {
+  actividad?: string;
+  competencia?: string;
+  motor?: string;
+  criterios?: RubricCriterion[];
+}
+
 export default function EvaluacionPage() {
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<EvalSubject[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'plan_base' | 'adaptaciones_ac' | 'alertas' | 'galeria' | 'rubricas'>('plan_base');
 
-  const [planData, setPlanData] = useState<any>(null);
-  const [catalog, setCatalog] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [planData, setPlanData] = useState<EvalPlanData | null>(null);
+  const [catalog, setCatalog] = useState<CatalogInstrument[]>([]);
+  const [, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Estados para Personalización DUA por Estudiante
-  const [studentsDua, setStudentsDua] = useState<any[]>([]);
-  const [selectedDuaStudent, setSelectedDuaStudent] = useState<any>(null);
+  const [studentsDua, setStudentsDua] = useState<StudentDuaProfile[]>([]);
+  const [selectedDuaStudent, setSelectedDuaStudent] = useState<StudentDuaProfile | null>(null);
   const [isDuaModalOpen, setIsDuaModalOpen] = useState(false);
   const [subTabAc, setSubTabAc] = useState<'matriz_estudiantes' | 'casos_ac'>('matriz_estudiantes');
   const [duaFilter, setDuaFilter] = useState<'todos' | 'alertas' | 'faltantes'>('todos');
@@ -42,48 +129,10 @@ export default function EvaluacionPage() {
     actividad_nombre: 'Perfil de Investigación Científica',
     competencia: 'Formulación y sustentación metodológica rigurosa'
   });
-  const [generatedRubric, setGeneratedRubric] = useState<any>(null);
+  const [generatedRubric, setGeneratedRubric] = useState<GeneratedRubric | null>(null);
   const [isGeneratingRubric, setIsGeneratingRubric] = useState(false);
   const [isSuggestingDua, setIsSuggestingDua] = useState(false);
   const [isExportingRubric, setIsExportingRubric] = useState(false);
-
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  useEffect(() => {
-    if (selectedSubject) {
-      fetchSubjectPlan(selectedSubject);
-      fetchStudentsDua(selectedSubject);
-    }
-  }, [selectedSubject]);
-
-  const fetchInitialData = async () => {
-    setIsLoading(true);
-    try {
-      const resSubj = await fetch('/api/documents/pending', { cache: 'no-store' });
-      const dataSubj = await resSubj.json();
-      const list = dataSubj.subjects || [];
-      setSubjects(list);
-      
-      const searchParams = new URLSearchParams(window.location.search);
-      const urlSubj = searchParams.get('subject');
-      if (urlSubj && list.some((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
-        const found = list.find((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj));
-        setSelectedSubject(found ? found.name : urlSubj);
-      } else if (list.length > 0) {
-        setSelectedSubject(list[0].name);
-      }
-
-      const resCat = await fetch('/api/instruments/catalog', { cache: 'no-store' });
-      const dataCat = await resCat.json();
-      setCatalog(dataCat.catalog || []);
-    } catch (e) {
-      console.error('Error cargando catálogo de evaluación', e);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const fetchSubjectPlan = async (subject: string) => {
     try {
@@ -105,7 +154,63 @@ export default function EvaluacionPage() {
     }
   };
 
-  const handleOpenDuaModal = (student: any) => {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setIsLoading(true);
+      try {
+        const resSubj = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const dataSubj = await resSubj.json();
+        if (cancelled) return;
+        const list: EvalSubject[] = dataSubj.subjects || [];
+        setSubjects(list);
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const urlSubj = searchParams.get('subject');
+        if (urlSubj && list.some((s) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
+          const found = list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj));
+          setSelectedSubject(found ? found.name : urlSubj);
+        } else if (list.length > 0) {
+          setSelectedSubject(list[0].name);
+        }
+
+        const resCat = await fetch('/api/instruments/catalog', { cache: 'no-store' });
+        const dataCat = await resCat.json();
+        if (!cancelled) setCatalog(dataCat.catalog || []);
+      } catch (e) {
+        console.error('Error cargando catálogo de evaluación', e);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSubject) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/evaluation/plan/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setPlanData(data);
+      } catch (e) {
+        console.error('Error cargando plan de evaluación', e);
+      }
+    })();
+    (async () => {
+      try {
+        const res = await fetch(`/api/evaluation/students-dua/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled) setStudentsDua(data.students || []);
+      } catch (e) {
+        console.error('Error cargando estudiantes DUA', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSubject]);
+
+  const handleOpenDuaModal = (student: StudentDuaProfile) => {
     setSelectedDuaStudent({ ...student });
     setIsDuaModalOpen(true);
   };
@@ -128,8 +233,9 @@ export default function EvaluacionPage() {
         fetchStudentsDua(selectedSubject);
         setFeedback({ type: 'success', message: `¡Ajustes DUA guardados para el estudiante ${selectedDuaStudent.iniciales}!` });
       }
-    } catch (e: any) {
-      alert(`Error guardando DUA: ${e.message}`);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      alert(`Error guardando DUA: ${msg}`);
     } finally {
       setIsSavingDua(false);
     }
@@ -156,8 +262,9 @@ export default function EvaluacionPage() {
       } else {
         setFeedback({ type: 'error', message: data.message || 'Error guardando plan.' });
       }
-    } catch (e: any) {
-      setFeedback({ type: 'error', message: `Error: ${e.message}` });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setFeedback({ type: 'error', message: `Error: ${msg}` });
     } finally {
       setIsSaving(false);
     }
@@ -213,7 +320,7 @@ export default function EvaluacionPage() {
         })
       });
       const data = await res.json();
-      setSelectedDuaStudent((prev: any) => ({
+      setSelectedDuaStudent((prev) => prev ? ({
         ...prev,
         principio_1_compromiso: data.principio_1_compromiso || prev.principio_1_compromiso,
         principio_2_representacion: data.principio_2_representacion || prev.principio_2_representacion,
@@ -222,7 +329,7 @@ export default function EvaluacionPage() {
         tiempo_extendido: data.tiempo_extendido !== undefined ? data.tiempo_extendido : prev.tiempo_extendido,
         evaluacion_fragmentada: data.evaluacion_fragmentada !== undefined ? data.evaluacion_fragmentada : prev.evaluacion_fragmentada,
         observaciones: data.observaciones || prev.observaciones
-      }));
+      }) : prev);
     } catch (e) {
       console.error('Error al sugerir adaptación DUA', e);
     } finally {
@@ -264,7 +371,7 @@ export default function EvaluacionPage() {
 
   // Cálculo total de ponderaciones
   const etapas = planData?.plan_base?.etapas || [];
-  const sumaPonderaciones = etapas.reduce((acc: number, cur: any) => acc + (Number(cur.ponderacion) || 0), 0);
+  const sumaPonderaciones = etapas.reduce((acc, cur) => acc + (Number(cur.ponderacion) || 0), 0);
   const esSumaValida = sumaPonderaciones === 100;
 
   return (
@@ -330,7 +437,7 @@ export default function EvaluacionPage() {
                 Para personalizar la evaluación según DUA y medir el esfuerzo real (Sudor Intelectual), se detectaron instrumentos no cargados aún en la carpeta de la asignatura:
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-2">
-                {planData.instrumentos_faltantes.map((ins: any, i: number) => (
+                {planData.instrumentos_faltantes.map((ins, i) => (
                   <div key={i} className="bg-white p-3 rounded-xl border border-amber-200/80 flex flex-col justify-between">
                     <div>
                       <span className="font-bold text-slate-800 block text-xs mb-0.5">{ins.name}</span>
@@ -440,7 +547,7 @@ export default function EvaluacionPage() {
 
             {/* Matriz de Etapas */}
             <div className="space-y-4">
-              {etapas.map((etapa: any, idx: number) => (
+              {etapas.map((etapa, idx) => (
                 <div key={idx} className="bg-[#FAF8F5] p-4 rounded-xl border border-[#DDD7CD] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex-1 text-xs space-y-1">
                     <div className="flex items-center gap-2">
@@ -453,7 +560,7 @@ export default function EvaluacionPage() {
                         onChange={(e) => {
                           const updated = [...etapas];
                           updated[idx].nombre = e.target.value;
-                          setPlanData({ ...planData, plan_base: { ...planData.plan_base, etapas: updated } });
+                          setPlanData((prev) => prev ? { ...prev, plan_base: { ...prev.plan_base, etapas: updated } } : prev);
                         }}
                         className="font-bold text-slate-900 bg-white px-2 py-1 rounded border border-[#DDD7CD] text-xs focus:ring-amber-500"
                       />
@@ -475,7 +582,7 @@ export default function EvaluacionPage() {
                         onChange={(e) => {
                           const updated = [...etapas];
                           updated[idx].ponderacion = Number(e.target.value);
-                          setPlanData({ ...planData, plan_base: { ...planData.plan_base, etapas: updated } });
+                          setPlanData((prev) => prev ? { ...prev, plan_base: { ...prev.plan_base, etapas: updated } } : prev);
                         }}
                         className="w-16 p-1.5 text-center font-bold text-slate-900 bg-white border border-[#DDD7CD] rounded-lg text-xs"
                       />
@@ -651,10 +758,10 @@ export default function EvaluacionPage() {
                               ⚠️ Faltan datos para personalizar DUA:
                             </span>
                             <div className="flex flex-wrap gap-1.5 pt-1">
-                              {st.instrumentos_faltantes.map((ins: any) => (
+                              {st.instrumentos_faltantes.map((ins) => (
                                 <button
-                                  key={ins.id}
-                                  onClick={() => handleDownload(ins.id)}
+                                  key={ins.id || ins.instrument_id}
+                                  onClick={() => handleDownload(ins.id || ins.instrument_id)}
                                   className="bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition shadow-2xs"
                                   title={ins.motivo}
                                 >
@@ -714,7 +821,7 @@ export default function EvaluacionPage() {
               </h3>
 
               <div className="space-y-3">
-                {(planData?.adaptaciones_curriculares_ac || []).map((ac: any, i: number) => (
+                {(planData?.adaptaciones_curriculares_ac || []).map((ac, i) => (
                   <div key={i} className="bg-[#FAF8F5] p-4 rounded-xl border border-[#DDD7CD] text-xs space-y-2">
                     <div className="flex justify-between items-center">
                       <span className="font-mono font-bold text-indigo-950 bg-indigo-100 px-2.5 py-0.5 rounded-md border border-indigo-200">
@@ -995,7 +1102,7 @@ export default function EvaluacionPage() {
 
             <div className="space-y-3">
               {(planData?.alertas_intervencion || []).length > 0 ? (
-                planData.alertas_intervencion.map((al: any, i: number) => (
+                (planData?.alertas_intervencion || []).map((al, i) => (
                   <div key={i} className="p-4 rounded-xl border border-rose-200 bg-rose-50/60 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
@@ -1031,7 +1138,7 @@ export default function EvaluacionPage() {
       {/* PESTAÑA 4: GALERÍA DE LOS 6 INSTRUMENTOS */}
       {activeTab === 'galeria' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {catalog.map((inst: any, idx: number) => (
+          {catalog.map((inst, idx) => (
             <div key={idx} className="bg-white p-5 rounded-2xl border border-[#E2DDD5] shadow-atelier flex flex-col justify-between hover:border-amber-300 transition">
               <div>
                 <div className="flex justify-between items-start mb-2">
@@ -1146,7 +1253,7 @@ export default function EvaluacionPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {(generatedRubric.criterios || []).map((crit: any, i: number) => (
+                      {(generatedRubric.criterios || []).map((crit, i) => (
                         <tr key={i} className="hover:bg-slate-50">
                           <td className="p-3 font-bold text-slate-900 bg-slate-50/70">
                             {crit.dimension} <br />

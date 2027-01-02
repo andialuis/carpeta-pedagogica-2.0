@@ -7,7 +7,8 @@ type SubjectRecord = { name: string; code: string; asignatura: string; group: st
 type SubjectsIndex = { by_group: Record<string, SubjectRecord[]>; by_code: Record<string, { code: string; asignatura: string; groups: SubjectRecord[] }>; all: SubjectRecord[]; };
 type Hypothesis = { hipotesis_nula: string; hipotesis_alternativa: string; pregunta_investigacion: string; metricas_recomendadas: string[]; diseno_metodologico: string; advertencias: string[]; interpretacion_esperada: string; };
 type SubjectMetrics = { name: string; display_name: string; code: string; asignatura: string; group: string; year: string|number; promedio: number|null; desviacion_estandar: number|null; pct_aprobados: number|null; n_riesgo_abandono: number|null; pct_asistencia: number|null; sudor_intelectual_promedio: number|null; deltas: Record<string,number>; z_scores: Record<string,number>; rankings: Record<string,number>; data_source: string; };
-type ComparisonResult = { subjects: SubjectMetrics[]; global_stats: Record<string,any>; active_metrics: string[]; correlations: Record<string,number>; best_overall: string|null; worst_overall: string|null; n_compared: number; errors: string[]; };
+type MetricSummary = { mean?: number; std?: number; min?: number; max?: number; [key: string]: number | undefined };
+type ComparisonResult = { subjects: SubjectMetrics[]; global_stats: Record<string, MetricSummary>; active_metrics: string[]; correlations: Record<string,number>; best_overall: string|null; worst_overall: string|null; n_compared: number; errors: string[]; };
 
 const METRIC_LABELS: Record<string,string> = { promedio:'Promedio', desviacion_estandar:'Desv. Std', pct_aprobados:'% Aprobados', n_riesgo_abandono:'N Riesgo', pct_asistencia:'% Asistencia', sudor_intelectual_promedio:'Sudor Intelectual' };
 const COLORS = ['#1A3A5C','#D4A017','#2D6A4F','#8B2FC9','#C0392B','#16A085'];
@@ -48,19 +49,22 @@ export default function InvestigacionPage() {
   const [copiedNarrative, setCopiedNarrative] = useState(false);
   const [activeStep, setActiveStep] = useState<1|2|3|4>(1);
 
-  useEffect(() => { fetchIndex(); }, []);
-
-  const fetchIndex = async () => {
-    try {
-      const res = await fetch('/api/research/subjects-index', { cache: 'no-store' });
-      const data: SubjectsIndex = await res.json();
-      setIndex(data);
-      const groups = Object.keys(data.by_group);
-      const codes = Object.keys(data.by_code);
-      if (groups.length > 0) setSelectedGroup(groups[0]);
-      if (codes.length > 0) setSelectedCode(codes[0]);
-    } catch (e) { console.error('Error cargando indice', e); }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/research/subjects-index', { cache: 'no-store' });
+        const data: SubjectsIndex = await res.json();
+        if (cancelled) return;
+        setIndex(data);
+        const groups = Object.keys(data.by_group);
+        const codes = Object.keys(data.by_code);
+        if (groups.length > 0) setSelectedGroup(groups[0]);
+        if (codes.length > 0) setSelectedCode(codes[0]);
+      } catch (e) { console.error('Error cargando indice', e); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const availableSubjects: SubjectRecord[] = (() => {
     if (!index) return [];
@@ -127,7 +131,7 @@ export default function InvestigacionPage() {
   const radarData = (() => {
     if (!comparison) return [];
     return comparison.active_metrics.filter(k => k !== 'n_riesgo_abandono').map(key => {
-      const point: any = { metric: METRIC_LABELS[key] || key };
+      const point: Record<string, string | number> = { metric: METRIC_LABELS[key] || key };
       comparison.subjects.forEach(s => {
         const label = s.asignatura || s.display_name;
         const gs = comparison.global_stats[key];
@@ -166,7 +170,7 @@ export default function InvestigacionPage() {
       <div className="flex items-center gap-0 mb-8 overflow-x-auto pb-2">
         {steps.map((step, i) => (
           <div key={step.n} className="flex items-center">
-            <button onClick={() => { if (step.n <= activeStep) setActiveStep(step.n as any); }} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeStep===step.n ? 'bg-violet-900 text-white shadow' : step.n < activeStep ? 'bg-violet-100 text-violet-800 hover:bg-violet-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}`}>
+            <button onClick={() => { if (step.n <= activeStep) setActiveStep(step.n as 1 | 2 | 3 | 4); }} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeStep===step.n ? 'bg-violet-900 text-white shadow' : step.n < activeStep ? 'bg-violet-100 text-violet-800 hover:bg-violet-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}`}>
               <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-mono font-bold ${activeStep===step.n ? 'bg-violet-400 text-violet-950' : step.n < activeStep ? 'bg-violet-300 text-violet-900' : 'bg-slate-200 text-slate-500'}`}>{step.n}</span>
               {step.icon}<span className="hidden sm:inline ml-1">{step.label}</span>
             </button>
@@ -316,7 +320,7 @@ export default function InvestigacionPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {comparison.best_overall && <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200"><p className="text-[10px] font-bold uppercase text-emerald-600 mb-1">🏆 Mayor Rendimiento</p><p className="text-sm font-bold text-emerald-900">{comparison.subjects.find(s=>s.name===comparison.best_overall)?.asignatura||comparison.best_overall}</p><p className="text-xs text-emerald-700 mt-0.5">Promedio: {fmt(comparison.subjects.find(s=>s.name===comparison.best_overall)?.promedio??null)}</p></div>}
             {comparison.worst_overall && comparison.worst_overall!==comparison.best_overall && <div className="p-4 bg-rose-50 rounded-2xl border border-rose-200"><p className="text-[10px] font-bold uppercase text-rose-600 mb-1">⚠️ Menor Rendimiento</p><p className="text-sm font-bold text-rose-900">{comparison.subjects.find(s=>s.name===comparison.worst_overall)?.asignatura||comparison.worst_overall}</p><p className="text-xs text-rose-700 mt-0.5">Promedio: {fmt(comparison.subjects.find(s=>s.name===comparison.worst_overall)?.promedio??null)}</p></div>}
-            {comparison.global_stats?.promedio && <div className="p-4 bg-violet-50 rounded-2xl border border-violet-200"><p className="text-[10px] font-bold uppercase text-violet-600 mb-1">📊 Media Global</p><p className="text-2xl font-bold font-editorial text-violet-900">{fmt(comparison.global_stats.promedio.mean)}</p><p className="text-xs text-violet-700 mt-0.5">σ = {fmt(comparison.global_stats.promedio.std)} | {fmt(comparison.global_stats.promedio.min)}–{fmt(comparison.global_stats.promedio.max)}</p></div>}
+            {comparison.global_stats?.promedio && <div className="p-4 bg-violet-50 rounded-2xl border border-violet-200"><p className="text-[10px] font-bold uppercase text-violet-600 mb-1">📊 Media Global</p><p className="text-2xl font-bold font-editorial text-violet-900">{fmt(comparison.global_stats.promedio.mean ?? null)}</p><p className="text-xs text-violet-700 mt-0.5">σ = {fmt(comparison.global_stats.promedio.std ?? null)} | {fmt(comparison.global_stats.promedio.min ?? null)}–{fmt(comparison.global_stats.promedio.max ?? null)}</p></div>}
           </div>
 
           <div className="bg-white p-6 rounded-3xl shadow-atelier border border-[#E2DDD5]">
@@ -352,7 +356,7 @@ export default function InvestigacionPage() {
                   <RadarChart data={radarData}>
                     <PolarGrid stroke="#E2DDD5" /><PolarAngleAxis dataKey="metric" tick={{fontSize:9,fill:'#64748b'}} /><PolarRadiusAxis angle={30} domain={[0,100]} tick={{fontSize:8}} />
                     {comparison.subjects.map((s,i) => { const label=s.asignatura||s.display_name; return <Radar key={s.name} name={label} dataKey={label} stroke={COLORS[i]} fill={COLORS[i]} fillOpacity={0.15} strokeWidth={2} />; })}
-                    <Legend iconSize={8} iconType="line" wrapperStyle={{fontSize:'10px'}} /><Tooltip formatter={(v:any)=>`${v}%`} />
+                    <Legend iconSize={8} iconType="line" wrapperStyle={{fontSize:'10px'}} /><Tooltip formatter={(v) => `${v ?? 0}%`} />
                   </RadarChart>
                 </ResponsiveContainer>
               </div>
@@ -363,7 +367,7 @@ export default function InvestigacionPage() {
                 <ResponsiveContainer width="100%" height={260}>
                   <BarChart data={barData} margin={{top:5,right:10,left:0,bottom:20}}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#F5F2EC" /><XAxis dataKey="name" tick={{fontSize:9}} angle={-30} textAnchor="end" /><YAxis domain={[0,100]} tick={{fontSize:9}} />
-                    <Tooltip formatter={(v:any)=>[typeof v==='number'?v.toFixed(1):v,'']} /><Legend iconSize={8} wrapperStyle={{fontSize:'10px'}} />
+                    <Tooltip formatter={(v) => [typeof v === 'number' ? v.toFixed(1) : String(v ?? ''), '']} /><Legend iconSize={8} wrapperStyle={{fontSize:'10px'}} />
                     {globalMean && <ReferenceLine y={globalMean} stroke="#8B5CF6" strokeDasharray="5 3" label={{value:`Media: ${globalMean.toFixed(1)}`,position:'right',fontSize:9,fill:'#7C3AED'}} />}
                     <Bar dataKey="promedio" name="Promedio" fill="#1A3A5C" radius={[4,4,0,0]} />
                     <Bar dataKey="pct_aprobados" name="% Aprobados" fill="#D4A017" radius={[4,4,0,0]} />

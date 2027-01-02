@@ -6,41 +6,34 @@ import {
   RefreshCw, Sparkles, Shield, Database, FileDown
 } from 'lucide-react';
 
+interface SubjectFile {
+  filename: string;
+  path: string;
+}
+
+interface SubjectVersion {
+  name: string;
+  folder_name: string;
+  files?: SubjectFile[];
+}
+
+interface SubjectItem {
+  name: string;
+  versions?: SubjectVersion[];
+}
+
+interface SubjectSummary {
+  plan_curricular?: { unidades_count?: number };
+  diagnostico?: { total_estudiantes?: number };
+  dua?: { adaptaciones_personalizadas?: number };
+  dossier?: { disponible?: boolean };
+}
+
 export default function OrganizarExpedientesPage() {
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-  const [summaryData, setSummaryData] = useState<any>(null);
+  const [summaryData, setSummaryData] = useState<SubjectSummary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    fetchSubjects();
-  }, []);
-
-  useEffect(() => {
-    if (selectedSubject) {
-      fetchSubjectSummary(selectedSubject);
-    }
-  }, [selectedSubject]);
-
-  const fetchSubjects = async () => {
-    try {
-      const res = await fetch('/api/documents/pending', { cache: 'no-store' });
-      const data = await res.json();
-      const list = data.subjects || [];
-      setSubjects(list);
-      
-      const searchParams = new URLSearchParams(window.location.search);
-      const urlSubj = searchParams.get('subject');
-      if (urlSubj && list.some((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
-        const found = list.find((s: any) => s.name === urlSubj || s.name.startsWith(urlSubj));
-        setSelectedSubject(found ? found.name : urlSubj);
-      } else if (list.length > 0) {
-        setSelectedSubject(list[0].name);
-      }
-    } catch (e) {
-      console.error("Error al cargar asignaturas");
-    }
-  };
 
   const fetchSubjectSummary = async (subj: string) => {
     setIsLoading(true);
@@ -50,12 +43,54 @@ export default function OrganizarExpedientesPage() {
         const data = await res.json();
         setSummaryData(data);
       }
-    } catch (e) {
+    } catch {
       console.error("Error al obtener resumen de expediente");
     } finally {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/documents/pending', { cache: 'no-store' });
+        const data = await res.json();
+        if (cancelled) return;
+        const list: SubjectItem[] = data.subjects || [];
+        setSubjects(list);
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const urlSubj = searchParams.get('subject');
+        if (urlSubj && list.some((s) => s.name === urlSubj || s.name.startsWith(urlSubj))) {
+          const found = list.find((s) => s.name === urlSubj || s.name.startsWith(urlSubj));
+          setSelectedSubject(found ? found.name : urlSubj);
+        } else if (list.length > 0) {
+          setSelectedSubject(list[0].name);
+        }
+      } catch {
+        console.error("Error al cargar asignaturas");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSubject) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/subjects/summary/${encodeURIComponent(selectedSubject)}`, { cache: 'no-store' });
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setSummaryData(data);
+        }
+      } catch {
+        console.error("Error al obtener resumen de expediente");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSubject]);
 
   const currentSubjectObj = subjects.find(s => s.name === selectedSubject);
 
@@ -180,14 +215,14 @@ export default function OrganizarExpedientesPage() {
               Archivos en el Repositorio Local (Uploads)
             </h3>
             <div className="space-y-3">
-              {currentSubjectObj?.versions?.map((ver: any, idx: number) => (
+              {currentSubjectObj?.versions?.map((ver: SubjectVersion, idx: number) => (
                 <div key={idx} className="border border-[#E8E3DA] rounded-2xl overflow-hidden shadow-2xs">
                   <div className="bg-[#FAF8F5] px-4 py-2.5 text-xs font-bold text-slate-900 border-b border-[#E8E3DA] flex justify-between items-center">
                     <span>{ver.name === 'Original' ? '📂' : '✨'} Versión: {ver.name} ({ver.folder_name})</span>
                     <span className="text-[11px] text-slate-400 font-mono">{ver.files?.length || 0} archivos</span>
                   </div>
                   <div className="p-3 bg-white divide-y divide-[#F2EDE5]">
-                    {ver.files?.map((file: any, fidx: number) => (
+                    {ver.files?.map((file: SubjectFile, fidx: number) => (
                       <div key={fidx} className="py-2 flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2 truncate">
                           <FileSpreadsheet className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
